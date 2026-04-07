@@ -59,7 +59,8 @@ create table if not exists public.notifications (
   created_at timestamptz default now()
 );
 
--- System settings table (admin config)
+-- System settings: split into public config and private admin secrets
+-- Public config (wallet addresses, min deposit, support links, legal texts)
 create table if not exists public.system_settings (
   id uuid primary key default uuid_generate_v4(),
   usdt_wallet text,
@@ -67,12 +68,19 @@ create table if not exists public.system_settings (
   eth_wallet text,
   gold_wallet text,
   min_deposit decimal(18,2) default 50,
-  telegram_bot_token text,
-  admin_telegram_id text,
   terms_and_conditions text,
   privacy_policy text,
   support_whatsapp text,
   support_telegram text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+-- Admin secrets table: telegram credentials — never exposed to clients
+create table if not exists public.admin_secrets (
+  id uuid primary key default uuid_generate_v4(),
+  telegram_bot_token text,
+  admin_telegram_id text,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
@@ -84,10 +92,10 @@ insert into public.staking_plans (name, duration_days, apy_rate, min_amount, is_
   ('الخطة الذهبية', 180, 24, 1000, true)
 on conflict do nothing;
 
--- Insert default system settings (update with your actual values)
+-- Insert default system settings (wallet addresses and public config only)
 insert into public.system_settings (
   usdt_wallet, btc_wallet, eth_wallet, gold_wallet,
-  min_deposit, telegram_bot_token, admin_telegram_id,
+  min_deposit,
   terms_and_conditions, privacy_policy,
   support_whatsapp, support_telegram
 ) values (
@@ -96,18 +104,23 @@ insert into public.system_settings (
   '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
   'gold_wallet_address',
   50,
-  '',
-  '',
   'شروط وأحكام منصة Golden Stake - العوائد تقديرية وغير مضمونة.',
   'سياسة الخصوصية - نحترم خصوصيتك.',
   '+1234567890',
   '@goldenstake_support'
 ) on conflict do nothing;
 
+-- Insert empty admin secrets row (populate via server env vars, never directly)
+insert into public.admin_secrets (telegram_bot_token, admin_telegram_id)
+values ('', '')
+on conflict do nothing;
+
 -- Row Level Security policies
 alter table public.profiles enable row level security;
 alter table public.transactions enable row level security;
 alter table public.notifications enable row level security;
+alter table public.system_settings enable row level security;
+alter table public.admin_secrets enable row level security;
 
 -- Allow users to read their own profile
 create policy "Users can view own profile" on public.profiles
@@ -130,6 +143,11 @@ create policy "Service role full access notifications" on public.notifications
 create policy "Public can read active plans" on public.staking_plans
   for select using (is_active = true);
 
--- System settings public read
-create policy "Public can read settings" on public.system_settings
-  for select using (true);
+-- System settings: service role only (API reads and returns safe fields to clients)
+-- No direct client access — all reads go through Express backend which strips secrets
+create policy "Service role full access settings" on public.system_settings
+  for all using (auth.role() = 'service_role');
+
+-- Admin secrets: strictly service role only — no client access ever
+create policy "Service role only admin secrets" on public.admin_secrets
+  for all using (auth.role() = 'service_role');

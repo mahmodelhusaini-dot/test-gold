@@ -9,8 +9,8 @@ import {
 
 const router = Router();
 
-async function getSystemSettings() {
-  const { data } = await supabase.from("system_settings").select("*").single();
+async function getAdminSecrets() {
+  const { data } = await supabase.from("admin_secrets").select("*").limit(1).single();
   return data;
 }
 
@@ -74,7 +74,7 @@ router.post("/transactions/deposit", async (req, res) => {
   }
 
   try {
-    const settings = await getSystemSettings();
+    const settings = await getAdminSecrets();
     const minDeposit = settings?.min_deposit || 50;
 
     if (amount < minDeposit) {
@@ -192,7 +192,7 @@ router.post("/transactions/withdraw", async (req, res) => {
       .update({ balance: (profile.balance || 0) - amount })
       .eq("id", userId);
 
-    const settings = await getSystemSettings();
+    const settings = await getAdminSecrets();
     if (settings?.telegram_bot_token && settings?.admin_telegram_id) {
       sendTelegramMessage(
         settings.telegram_bot_token,

@@ -11,8 +11,8 @@ function generateReferralCode(): string {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
 }
 
-async function getSystemSettings() {
-  const { data } = await supabase.from("system_settings").select("*").single();
+async function getAdminSecrets() {
+  const { data } = await supabase.from("admin_secrets").select("*").limit(1).single();
   return data;
 }
 
@@ -81,7 +81,7 @@ router.post("/register", async (req, res) => {
       req.log.error({ err: profileError }, "Error creating profile");
     }
 
-    const settings = await getSystemSettings();
+    const settings = await getAdminSecrets();
     if (settings?.telegram_bot_token && settings?.admin_telegram_id) {
       sendTelegramMessage(
         settings.telegram_bot_token,

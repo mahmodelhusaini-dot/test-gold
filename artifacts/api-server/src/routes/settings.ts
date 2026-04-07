@@ -31,7 +31,7 @@ router.get("/settings", async (req, res) => {
   try {
     const { data, error } = await supabase
       .from("system_settings")
-      .select("*")
+      .select("usdt_wallet,btc_wallet,eth_wallet,gold_wallet,min_deposit,terms_and_conditions,privacy_policy,support_whatsapp,support_telegram")
       .limit(1)
       .single();
 
@@ -89,32 +89,53 @@ router.put("/settings", async (req, res) => {
   };
 
   try {
-    const { data: existing } = await supabase
-      .from("system_settings")
-      .select("id")
-      .limit(1)
-      .single();
+    const publicPayload: Record<string, unknown> = {};
+    if (usdtWallet !== undefined) publicPayload.usdt_wallet = usdtWallet;
+    if (btcWallet !== undefined) publicPayload.btc_wallet = btcWallet;
+    if (ethWallet !== undefined) publicPayload.eth_wallet = ethWallet;
+    if (goldWallet !== undefined) publicPayload.gold_wallet = goldWallet;
+    if (minDeposit !== undefined) publicPayload.min_deposit = minDeposit;
+    if (termsAndConditions !== undefined) publicPayload.terms_and_conditions = termsAndConditions;
+    if (privacyPolicy !== undefined) publicPayload.privacy_policy = privacyPolicy;
+    if (supportWhatsapp !== undefined) publicPayload.support_whatsapp = supportWhatsapp;
+    if (supportTelegram !== undefined) publicPayload.support_telegram = supportTelegram;
 
-    const updatePayload: Record<string, unknown> = {};
-    if (usdtWallet !== undefined) updatePayload.usdt_wallet = usdtWallet;
-    if (btcWallet !== undefined) updatePayload.btc_wallet = btcWallet;
-    if (ethWallet !== undefined) updatePayload.eth_wallet = ethWallet;
-    if (goldWallet !== undefined) updatePayload.gold_wallet = goldWallet;
-    if (minDeposit !== undefined) updatePayload.min_deposit = minDeposit;
-    if (telegramBotToken !== undefined) updatePayload.telegram_bot_token = telegramBotToken;
-    if (adminTelegramId !== undefined) updatePayload.admin_telegram_id = adminTelegramId;
-    if (termsAndConditions !== undefined) updatePayload.terms_and_conditions = termsAndConditions;
-    if (privacyPolicy !== undefined) updatePayload.privacy_policy = privacyPolicy;
-    if (supportWhatsapp !== undefined) updatePayload.support_whatsapp = supportWhatsapp;
-    if (supportTelegram !== undefined) updatePayload.support_telegram = supportTelegram;
-
-    if (existing) {
-      await supabase
+    if (Object.keys(publicPayload).length > 0) {
+      const { data: existingSettings } = await supabase
         .from("system_settings")
-        .update(updatePayload)
-        .eq("id", existing.id);
-    } else {
-      await supabase.from("system_settings").insert(updatePayload);
+        .select("id")
+        .limit(1)
+        .single();
+
+      if (existingSettings) {
+        await supabase
+          .from("system_settings")
+          .update(publicPayload)
+          .eq("id", existingSettings.id);
+      } else {
+        await supabase.from("system_settings").insert(publicPayload);
+      }
+    }
+
+    const secretsPayload: Record<string, unknown> = {};
+    if (telegramBotToken !== undefined) secretsPayload.telegram_bot_token = telegramBotToken;
+    if (adminTelegramId !== undefined) secretsPayload.admin_telegram_id = adminTelegramId;
+
+    if (Object.keys(secretsPayload).length > 0) {
+      const { data: existingSecrets } = await supabase
+        .from("admin_secrets")
+        .select("id")
+        .limit(1)
+        .single();
+
+      if (existingSecrets) {
+        await supabase
+          .from("admin_secrets")
+          .update(secretsPayload)
+          .eq("id", existingSecrets.id);
+      } else {
+        await supabase.from("admin_secrets").insert(secretsPayload);
+      }
     }
 
     return res.json({ success: true });
