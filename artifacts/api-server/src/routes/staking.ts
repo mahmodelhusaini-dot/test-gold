@@ -149,7 +149,12 @@ router.post("/stakes", async (req, res) => {
         amount,
         status: "approved",
         currency: "USDT",
-        metadata: { plan_id: planId, plan_name: plan.name },
+        plan_id: planId,
+        metadata: {
+          plan_name: plan.name,
+          apy_rate: plan.apy_rate,
+          duration_days: plan.duration_days,
+        },
       })
       .select()
       .single();

@@ -83,7 +83,9 @@ router.post("/register", async (req, res) => {
     });
 
     if (profileError) {
-      req.log.error({ err: profileError }, "Error creating profile");
+      req.log.error({ err: profileError }, "Error creating profile — deleting auth user to avoid orphan");
+      await supabaseAuth.auth.admin?.deleteUser(authData.user.id).catch(() => {});
+      return res.status(500).json({ error: "Failed to create user profile. Please try again." });
     }
 
     const settings = await getAdminSecrets();
