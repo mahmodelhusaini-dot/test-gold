@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { supabase } from "../lib/supabase";
+import { supabase, supabaseAuth } from "../lib/supabase";
 import {
   sendTelegramMessage,
   formatRegistrationAlert,
@@ -17,14 +17,20 @@ async function getSystemSettings() {
 }
 
 router.post("/register", async (req, res) => {
-  const { fullName, email, phone, password, referralCode } = req.body;
+  const { fullName, email, phone, password, referralCode } = req.body as {
+    fullName: string;
+    email: string;
+    phone: string;
+    password: string;
+    referralCode?: string;
+  };
 
   if (!fullName || !email || !phone || !password) {
     return res.status(400).json({ error: "Missing required fields" });
   }
 
   try {
-    const { data: authData, error: authError } = await supabase.auth.signUp({
+    const { data: authData, error: authError } = await supabaseAuth.auth.signUp({
       email,
       password,
       options: {
@@ -108,14 +114,14 @@ router.post("/register", async (req, res) => {
 });
 
 router.post("/login", async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password } = req.body as { email: string; password: string };
 
   if (!email || !password) {
     return res.status(400).json({ error: "Email and password required" });
   }
 
   try {
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabaseAuth.auth.signInWithPassword({
       email,
       password,
     });
@@ -155,8 +161,7 @@ router.post("/login", async (req, res) => {
   }
 });
 
-router.post("/logout", async (req, res) => {
-  await supabase.auth.signOut();
+router.post("/logout", async (_req, res) => {
   return res.json({ success: true });
 });
 

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { supabase } from "../lib/supabase";
-import { getUserFromToken } from "./profile";
+import { requireAuth } from "./profile";
 import {
   sendTelegramMessage,
   formatDepositAlert,
@@ -15,7 +15,7 @@ async function getSystemSettings() {
 }
 
 router.get("/transactions", async (req, res) => {
-  const userId = await getUserFromToken(req.headers.authorization);
+  const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
@@ -54,12 +54,16 @@ router.get("/transactions", async (req, res) => {
 });
 
 router.post("/transactions/deposit", async (req, res) => {
-  const userId = await getUserFromToken(req.headers.authorization);
+  const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { amount, currency, txHash } = req.body;
+  const { amount, currency, txHash } = req.body as {
+    amount: number;
+    currency: string;
+    txHash: string;
+  };
 
   if (!amount || !currency || !txHash) {
     return res.status(400).json({ error: "Missing required fields" });
@@ -107,7 +111,12 @@ router.post("/transactions/deposit", async (req, res) => {
       sendTelegramMessage(
         settings.telegram_bot_token,
         settings.admin_telegram_id,
-        formatDepositAlert(profile?.full_name || "Unknown", amount, currency, txHash),
+        formatDepositAlert(
+          profile?.full_name || "Unknown",
+          amount,
+          currency,
+          txHash,
+        ),
       );
     }
 
@@ -130,12 +139,16 @@ router.post("/transactions/deposit", async (req, res) => {
 });
 
 router.post("/transactions/withdraw", async (req, res) => {
-  const userId = await getUserFromToken(req.headers.authorization);
+  const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { amount, currency, walletAddress } = req.body;
+  const { amount, currency, walletAddress } = req.body as {
+    amount: number;
+    currency: string;
+    walletAddress: string;
+  };
 
   if (!amount || !currency || !walletAddress) {
     return res.status(400).json({ error: "Missing required fields" });
@@ -152,7 +165,7 @@ router.post("/transactions/withdraw", async (req, res) => {
       .eq("id", userId)
       .single();
 
-    if (!profile || profile.balance < amount) {
+    if (!profile || (profile.balance || 0) < amount) {
       return res.status(400).json({ error: "Insufficient balance" });
     }
 
@@ -176,7 +189,7 @@ router.post("/transactions/withdraw", async (req, res) => {
 
     await supabase
       .from("profiles")
-      .update({ balance: profile.balance - amount })
+      .update({ balance: (profile.balance || 0) - amount })
       .eq("id", userId);
 
     const settings = await getSystemSettings();
@@ -184,7 +197,12 @@ router.post("/transactions/withdraw", async (req, res) => {
       sendTelegramMessage(
         settings.telegram_bot_token,
         settings.admin_telegram_id,
-        formatWithdrawalAlert(profile.full_name || "Unknown", amount, currency, walletAddress),
+        formatWithdrawalAlert(
+          profile.full_name || "Unknown",
+          amount,
+          currency,
+          walletAddress,
+        ),
       );
     }
 

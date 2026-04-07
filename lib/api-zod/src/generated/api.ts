@@ -283,8 +283,6 @@ export const GetSystemSettingsResponse = zod.object({
   ethWallet: zod.string(),
   goldWallet: zod.string(),
   minDeposit: zod.number(),
-  telegramBotToken: zod.string().optional(),
-  adminTelegramId: zod.string().optional(),
   termsAndConditions: zod.string(),
   privacyPolicy: zod.string(),
   supportWhatsapp: zod.string().optional(),

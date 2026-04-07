@@ -1,24 +1,15 @@
 import { Router } from "express";
-import { supabase } from "../lib/supabase";
+import { supabase, getUserIdFromToken } from "../lib/supabase";
 
 const router = Router();
 
-async function getUserFromToken(
-  authHeader: string | undefined,
-): Promise<string | null> {
-  if (!authHeader?.startsWith("Bearer ")) return null;
-  const token = authHeader.replace("Bearer ", "");
-
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser(token);
-  if (error || !user) return null;
-  return user.id;
-}
-
 router.get("/", async (req, res) => {
-  const userId = await getUserFromToken(req.headers.authorization);
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  const token = authHeader.replace("Bearer ", "");
+  const userId = await getUserIdFromToken(token);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
@@ -53,5 +44,12 @@ router.get("/", async (req, res) => {
   }
 });
 
-export { getUserFromToken };
+export async function requireAuth(
+  authHeader: string | undefined,
+): Promise<string | null> {
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  const token = authHeader.replace("Bearer ", "");
+  return getUserIdFromToken(token);
+}
+
 export default router;

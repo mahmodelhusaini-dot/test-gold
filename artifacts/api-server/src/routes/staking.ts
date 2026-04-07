@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { supabase } from "../lib/supabase";
-import { getUserFromToken } from "./profile";
+import { requireAuth } from "./profile";
 
 const router = Router();
 
@@ -34,7 +34,7 @@ router.get("/staking-plans", async (req, res) => {
 });
 
 router.get("/stakes", async (req, res) => {
-  const userId = await getUserFromToken(req.headers.authorization);
+  const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
@@ -53,25 +53,37 @@ router.get("/stakes", async (req, res) => {
     }
 
     const stakes = (data || []).map((t) => {
-      const plan = t.staking_plans as Record<string, unknown> | null;
-      const durationDays = (plan?.duration_days as number) || 30;
-      const apyRate = (plan?.apy_rate as number) || 0;
+      const plan = t.staking_plans as {
+        duration_days: number;
+        apy_rate: number;
+        name: string;
+      } | null;
+      const durationDays = plan?.duration_days ?? 30;
+      const apyRate = plan?.apy_rate ?? 0;
       const startDate = new Date(t.created_at);
       const endDate = new Date(startDate);
       endDate.setDate(endDate.getDate() + durationDays);
-      const expectedProfit =
-        (t.amount * apyRate * durationDays) / (365 * 100);
+      const expectedProfit = (t.amount * apyRate * durationDays) / (365 * 100);
+
+      let status: string;
+      if (t.status === "cancelled") {
+        status = "cancelled";
+      } else if (t.status === "approved") {
+        status = "active";
+      } else {
+        status = "pending";
+      }
 
       return {
         id: t.id,
         userId: t.user_id,
         planId: t.metadata?.plan_id || "",
-        planName: (plan?.name as string) || t.metadata?.plan_name || "",
+        planName: plan?.name || (t.metadata?.plan_name as string) || "",
         amount: t.amount,
         expectedProfit,
         apyRate,
         durationDays,
-        status: t.status === "approved" ? "active" : (t.status === "cancelled" ? "cancelled" : "active"),
+        status,
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
         createdAt: t.created_at,
@@ -86,12 +98,12 @@ router.get("/stakes", async (req, res) => {
 });
 
 router.post("/stakes", async (req, res) => {
-  const userId = await getUserFromToken(req.headers.authorization);
+  const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { planId, amount } = req.body;
+  const { planId, amount } = req.body as { planId: string; amount: number };
 
   if (!planId || !amount || amount <= 0) {
     return res.status(400).json({ error: "Invalid stake parameters" });
@@ -109,13 +121,17 @@ router.post("/stakes", async (req, res) => {
       return res.status(404).json({ error: "Staking plan not found" });
     }
 
-    const { data: profile } = await supabase
+    const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("balance")
+      .select("balance, total_invested")
       .eq("id", userId)
       .single();
 
-    if (!profile || profile.balance < amount) {
+    if (profileError || !profile) {
+      return res.status(404).json({ error: "Profile not found" });
+    }
+
+    if ((profile.balance || 0) < amount) {
       return res.status(400).json({ error: "Insufficient balance" });
     }
 
@@ -143,11 +159,14 @@ router.post("/stakes", async (req, res) => {
       return res.status(500).json({ error: "Failed to create stake" });
     }
 
+    const currentBalance = profile.balance || 0;
+    const currentInvested = profile.total_invested || 0;
+
     await supabase
       .from("profiles")
       .update({
-        balance: profile.balance - amount,
-        total_invested: (profile as Record<string, unknown> as { total_invested?: number }).total_invested ? (profile as unknown as Record<string, number>).total_invested + amount : amount,
+        balance: currentBalance - amount,
+        total_invested: currentInvested + amount,
       })
       .eq("id", userId);
 
@@ -178,7 +197,7 @@ router.post("/stakes", async (req, res) => {
 });
 
 router.post("/stakes/:id/cancel", async (req, res) => {
-  const userId = await getUserFromToken(req.headers.authorization);
+  const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
@@ -206,28 +225,37 @@ router.post("/stakes/:id/cancel", async (req, res) => {
 
     const { data: profile } = await supabase
       .from("profiles")
-      .select("balance")
+      .select("balance, total_invested")
       .eq("id", userId)
       .single();
 
     if (profile) {
+      const currentBalance = profile.balance || 0;
+      const currentInvested = profile.total_invested || 0;
       await supabase
         .from("profiles")
-        .update({ balance: profile.balance + transaction.amount })
+        .update({
+          balance: currentBalance + transaction.amount,
+          total_invested: Math.max(0, currentInvested - transaction.amount),
+        })
         .eq("id", userId);
     }
 
-    const plan = transaction.staking_plans as Record<string, unknown> | null;
+    const plan = transaction.staking_plans as {
+      name: string;
+      apy_rate: number;
+      duration_days: number;
+    } | null;
 
     return res.json({
       id: transaction.id,
       userId,
-      planId: transaction.metadata?.plan_id || "",
-      planName: (plan?.name as string) || "",
+      planId: (transaction.metadata?.plan_id as string) || "",
+      planName: plan?.name || "",
       amount: transaction.amount,
       expectedProfit: 0,
-      apyRate: (plan?.apy_rate as number) || 0,
-      durationDays: (plan?.duration_days as number) || 30,
+      apyRate: plan?.apy_rate ?? 0,
+      durationDays: plan?.duration_days ?? 30,
       status: "cancelled",
       startDate: transaction.created_at,
       endDate: transaction.created_at,

@@ -9,8 +9,6 @@ const DEFAULT_SETTINGS = {
   ethWallet: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
   goldWallet: "gold_wallet_address_placeholder",
   minDeposit: 50,
-  telegramBotToken: "",
-  adminTelegramId: "",
   termsAndConditions:
     "شروط وأحكام منصة Golden Stake\n\nبالتسجيل في هذه المنصة، أنت توافق على جميع الشروط والأحكام المذكورة. العوائد المذكورة تقديرية وغير مضمونة. قد تتضمن الاستثمارات في العملات المشفرة مخاطر عالية.",
   privacyPolicy:
@@ -37,13 +35,12 @@ router.get("/settings", async (req, res) => {
       ethWallet: data.eth_wallet || DEFAULT_SETTINGS.ethWallet,
       goldWallet: data.gold_wallet || DEFAULT_SETTINGS.goldWallet,
       minDeposit: data.min_deposit || DEFAULT_SETTINGS.minDeposit,
-      telegramBotToken: data.telegram_bot_token || "",
-      adminTelegramId: data.admin_telegram_id || "",
       termsAndConditions:
         data.terms_and_conditions || DEFAULT_SETTINGS.termsAndConditions,
       privacyPolicy: data.privacy_policy || DEFAULT_SETTINGS.privacyPolicy,
       supportWhatsapp: data.support_whatsapp || DEFAULT_SETTINGS.supportWhatsapp,
-      supportTelegram: data.support_telegram || DEFAULT_SETTINGS.supportTelegram,
+      supportTelegram:
+        data.support_telegram || DEFAULT_SETTINGS.supportTelegram,
     });
   } catch (err) {
     req.log.error({ err }, "Get settings error");

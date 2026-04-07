@@ -1,11 +1,11 @@
 import { Router } from "express";
 import { supabase } from "../lib/supabase";
-import { getUserFromToken } from "./profile";
+import { requireAuth } from "./profile";
 
 const router = Router();
 
 router.get("/notifications", async (req, res) => {
-  const userId = await getUserFromToken(req.headers.authorization);
+  const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
@@ -19,8 +19,7 @@ router.get("/notifications", async (req, res) => {
       .limit(50);
 
     if (error) {
-      const notifications: unknown[] = [];
-      return res.json(notifications);
+      return res.json([]);
     }
 
     const notifications = (data || []).map((n) => ({
@@ -41,7 +40,7 @@ router.get("/notifications", async (req, res) => {
 });
 
 router.post("/notifications/:id/read", async (req, res) => {
-  const userId = await getUserFromToken(req.headers.authorization);
+  const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }

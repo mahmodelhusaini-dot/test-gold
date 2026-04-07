@@ -650,10 +650,6 @@ components:
           type: string
         minDeposit:
           type: number
-        telegramBotToken:
-          type: string
-        adminTelegramId:
-          type: string
         termsAndConditions:
           type: string
         privacyPolicy:

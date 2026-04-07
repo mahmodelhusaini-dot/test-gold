@@ -12,8 +12,6 @@ export interface SystemSettings {
   ethWallet: string;
   goldWallet: string;
   minDeposit: number;
-  telegramBotToken?: string;
-  adminTelegramId?: string;
   termsAndConditions: string;
   privacyPolicy: string;
   supportWhatsapp?: string;

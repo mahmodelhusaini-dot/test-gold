@@ -118,6 +118,15 @@ export default function TabLayout() {
             ),
           }}
         />
+        <Tabs.Screen
+          name="notifications"
+          options={{
+            title: "الإشعارات",
+            tabBarIcon: ({ color }) => (
+              <Feather name="bell" size={22} color={color} />
+            ),
+          }}
+        />
       </Tabs>
     </>
   );

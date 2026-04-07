@@ -1,11 +1,11 @@
 import { Router } from "express";
 import { supabase } from "../lib/supabase";
-import { getUserFromToken } from "./profile";
+import { requireAuth } from "./profile";
 
 const router = Router();
 
 router.get("/referrals", async (req, res) => {
-  const userId = await getUserFromToken(req.headers.authorization);
+  const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
@@ -23,11 +23,12 @@ router.get("/referrals", async (req, res) => {
 
     const { data: referrals } = await supabase
       .from("profiles")
-      .select("id, full_name, created_at, total_invested")
+      .select("id, full_name, created_at, total_invested, total_profit")
       .eq("referred_by", userId);
 
     const referralTeam = (referrals || []).map((r) => {
-      const commission = (r.total_invested || 0) * 0.1;
+      const netProfit = r.total_profit || 0;
+      const commission = netProfit * 0.1;
       return {
         id: r.id,
         fullName: r.full_name || "Unknown",
