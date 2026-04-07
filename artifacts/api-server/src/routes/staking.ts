@@ -211,17 +211,23 @@ router.post("/stakes/:id/cancel", async (req, res) => {
       .eq("id", id)
       .eq("user_id", userId)
       .eq("type", "stake")
-      .neq("status", "cancelled")
+      .eq("status", "approved")
       .single();
 
     if (error || !transaction) {
-      return res.status(404).json({ error: "Stake not found" });
+      return res.status(404).json({ error: "Active stake not found or already cancelled" });
     }
 
-    await supabase
+    const { error: cancelError } = await supabase
       .from("transactions")
       .update({ status: "cancelled" })
-      .eq("id", id);
+      .eq("id", id)
+      .eq("status", "approved")
+      .eq("user_id", userId);
+
+    if (cancelError) {
+      return res.status(409).json({ error: "Stake could not be cancelled — it may have already been processed" });
+    }
 
     const { data: profile } = await supabase
       .from("profiles")

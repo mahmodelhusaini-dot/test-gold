@@ -70,21 +70,27 @@ router.get("/referrals", async (req, res) => {
           joinedAt: r.created_at,
           totalInvested: r.total_invested || 0,
           commission: pendingCommission + earnedCommission,
+          earnedCommission,
+          pendingCommission,
         };
       }),
     );
 
     const totalReferrals = referralTeam.length;
-    const pendingCommission = referralTeam.reduce(
-      (sum, m) => sum + m.commission,
+    const totalPendingCommission = referralTeam.reduce(
+      (sum, m) => sum + m.pendingCommission,
+      0,
+    );
+    const totalEarnedCommission = referralTeam.reduce(
+      (sum, m) => sum + m.earnedCommission,
       0,
     );
 
     return res.json({
       referralCode: profile.referral_code,
       totalReferrals,
-      pendingCommission,
-      paidCommission: 0,
+      pendingCommission: totalPendingCommission,
+      paidCommission: totalEarnedCommission,
       team: referralTeam,
     });
   } catch (err) {
