@@ -4,6 +4,24 @@ import { requireAuth } from "./profile";
 
 const router = Router();
 
+function formatPlan(p: {
+  id: string;
+  name: string;
+  duration_days: number;
+  apy_rate: number;
+  min_amount: number;
+  is_active: boolean;
+}) {
+  return {
+    id: p.id,
+    name: p.name,
+    durationDays: p.duration_days,
+    apyRate: p.apy_rate,
+    minAmount: p.min_amount,
+    isActive: p.is_active,
+  };
+}
+
 router.get("/staking-plans", async (req, res) => {
   try {
     const { data, error } = await supabase
@@ -17,18 +35,30 @@ router.get("/staking-plans", async (req, res) => {
       return res.status(500).json({ error: "Failed to fetch staking plans" });
     }
 
-    const plans = (data || []).map((p) => ({
-      id: p.id,
-      name: p.name,
-      durationDays: p.duration_days,
-      apyRate: p.apy_rate,
-      minAmount: p.min_amount,
-      isActive: p.is_active,
-    }));
-
-    return res.json(plans);
+    return res.json((data || []).map(formatPlan));
   } catch (err) {
     req.log.error({ err }, "Get staking plans error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/staking-plans/:id", async (req, res) => {
+  const { id } = req.params;
+  try {
+    const { data, error } = await supabase
+      .from("staking_plans")
+      .select("*")
+      .eq("id", id)
+      .eq("is_active", true)
+      .single();
+
+    if (error || !data) {
+      return res.status(404).json({ error: "Staking plan not found" });
+    }
+
+    return res.json(formatPlan(data));
+  } catch (err) {
+    req.log.error({ err }, "Get staking plan by ID error");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -103,10 +133,20 @@ router.post("/stakes", async (req, res) => {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { planId, amount } = req.body as { planId: string; amount: number };
+  const { planId, amount, disclaimerAccepted } = req.body as {
+    planId: string;
+    amount: number;
+    disclaimerAccepted?: boolean;
+  };
 
   if (!planId || !amount || amount <= 0) {
     return res.status(400).json({ error: "Invalid stake parameters" });
+  }
+
+  if (!disclaimerAccepted) {
+    return res.status(400).json({
+      error: "You must acknowledge the investment risk disclaimer to proceed",
+    });
   }
 
   try {
@@ -147,7 +187,7 @@ router.post("/stakes", async (req, res) => {
         user_id: userId,
         type: "stake",
         amount,
-        status: "approved",
+        status: "pending",
         currency: "USDT",
         plan_id: planId,
         metadata: {
@@ -164,17 +204,6 @@ router.post("/stakes", async (req, res) => {
       return res.status(500).json({ error: "Failed to create stake" });
     }
 
-    const currentBalance = profile.balance || 0;
-    const currentInvested = profile.total_invested || 0;
-
-    await supabase
-      .from("profiles")
-      .update({
-        balance: currentBalance - amount,
-        total_invested: currentInvested + amount,
-      })
-      .eq("id", userId);
-
     const startDate = new Date(transaction.created_at);
     const endDate = new Date(startDate);
     endDate.setDate(endDate.getDate() + plan.duration_days);
@@ -190,7 +219,7 @@ router.post("/stakes", async (req, res) => {
       expectedProfit,
       apyRate: plan.apy_rate,
       durationDays: plan.duration_days,
-      status: "active",
+      status: "pending",
       startDate: startDate.toISOString(),
       endDate: endDate.toISOString(),
       createdAt: transaction.created_at,

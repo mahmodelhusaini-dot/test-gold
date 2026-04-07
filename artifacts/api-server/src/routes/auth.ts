@@ -83,8 +83,11 @@ router.post("/register", async (req, res) => {
     });
 
     if (profileError) {
-      req.log.error({ err: profileError }, "Error creating profile — deleting auth user to avoid orphan");
-      await supabaseAuth.auth.admin?.deleteUser(authData.user.id).catch(() => {});
+      req.log.error({ err: profileError }, "Error creating profile — attempting to delete orphaned auth user");
+      const { error: deleteError } = await supabase.auth.admin.deleteUser(authData.user.id);
+      if (deleteError) {
+        req.log.error({ err: deleteError }, "Failed to clean up orphaned auth user");
+      }
       return res.status(500).json({ error: "Failed to create user profile. Please try again." });
     }
 

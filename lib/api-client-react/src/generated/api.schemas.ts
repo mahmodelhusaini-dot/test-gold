@@ -88,6 +88,8 @@ export interface Stake {
 export interface CreateStakeRequest {
   planId: string;
   amount: number;
+  /** User must acknowledge the investment risk disclaimer before creating a stake. Required — rejected server-side if false or absent. */
+  disclaimerAccepted: boolean;
 }
 
 export type TransactionType =

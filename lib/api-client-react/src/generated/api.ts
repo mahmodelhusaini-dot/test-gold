@@ -523,6 +523,93 @@ export function useGetStakingPlans<
 }
 
 /**
+ * @summary Get a single staking plan by ID
+ */
+export const getGetStakingPlanByIdUrl = (id: string) => {
+  return `/api/staking-plans/${id}`;
+};
+
+export const getStakingPlanById = async (
+  id: string,
+  options?: RequestInit,
+): Promise<StakingPlan> => {
+  return customFetch<StakingPlan>(getGetStakingPlanByIdUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetStakingPlanByIdQueryKey = (id: string) => {
+  return [`/api/staking-plans/${id}`] as const;
+};
+
+export const getGetStakingPlanByIdQueryOptions = <
+  TData = Awaited<ReturnType<typeof getStakingPlanById>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getStakingPlanById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetStakingPlanByIdQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getStakingPlanById>>
+  > = ({ signal }) => getStakingPlanById(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getStakingPlanById>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetStakingPlanByIdQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getStakingPlanById>>
+>;
+export type GetStakingPlanByIdQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get a single staking plan by ID
+ */
+
+export function useGetStakingPlanById<
+  TData = Awaited<ReturnType<typeof getStakingPlanById>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getStakingPlanById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetStakingPlanByIdQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary Get user's active stakes
  */
 export const getGetStakesUrl = () => {

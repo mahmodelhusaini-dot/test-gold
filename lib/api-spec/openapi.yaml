@@ -138,6 +138,31 @@ paths:
                 items:
                   $ref: "#/components/schemas/StakingPlan"
 
+  /staking-plans/{id}:
+    get:
+      operationId: getStakingPlanById
+      tags: [staking-plans]
+      summary: Get a single staking plan by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Staking plan details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StakingPlan"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /stakes:
     get:
       operationId: getStakes
@@ -534,9 +559,13 @@ components:
           type: string
         amount:
           type: number
+        disclaimerAccepted:
+          type: boolean
+          description: User must acknowledge the investment risk disclaimer before creating a stake. Required — rejected server-side if false or absent.
       required:
         - planId
         - amount
+        - disclaimerAccepted
 
     Transaction:
       type: object

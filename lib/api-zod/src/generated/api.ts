@@ -111,6 +111,22 @@ export const GetStakingPlansResponseItem = zod.object({
 export const GetStakingPlansResponse = zod.array(GetStakingPlansResponseItem);
 
 /**
+ * @summary Get a single staking plan by ID
+ */
+export const GetStakingPlanByIdParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetStakingPlanByIdResponse = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  durationDays: zod.number(),
+  apyRate: zod.number(),
+  minAmount: zod.number(),
+  isActive: zod.boolean(),
+});
+
+/**
  * @summary Get user's active stakes
  */
 export const GetStakesResponseItem = zod.object({
@@ -135,6 +151,11 @@ export const GetStakesResponse = zod.array(GetStakesResponseItem);
 export const CreateStakeBody = zod.object({
   planId: zod.string(),
   amount: zod.number(),
+  disclaimerAccepted: zod
+    .boolean()
+    .describe(
+      "User must acknowledge the investment risk disclaimer before creating a stake. Required — rejected server-side if false or absent.",
+    ),
 });
 
 export const CreateStakeResponse = zod.object({

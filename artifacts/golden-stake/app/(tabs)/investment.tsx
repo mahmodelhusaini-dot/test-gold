@@ -85,7 +85,7 @@ export default function InvestmentScreen() {
       return;
     }
     try {
-      await createStake({ data: { planId: selectedPlan.id, amount } });
+      await createStake({ data: { planId: selectedPlan.id, amount, disclaimerAccepted: true } });
       setShowStakeModal(false);
       setSelectedPlan(null);
       setStakeAmount("");
