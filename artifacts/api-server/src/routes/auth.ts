@@ -17,16 +17,21 @@ async function getAdminSecrets() {
 }
 
 router.post("/register", async (req, res) => {
-  const { fullName, email, phone, password, referralCode } = req.body as {
+  const { fullName, email, phone, password, referralCode, legalConsent } = req.body as {
     fullName: string;
     email: string;
     phone: string;
     password: string;
     referralCode?: string;
+    legalConsent?: boolean;
   };
 
   if (!fullName || !email || !phone || !password) {
     return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  if (!legalConsent) {
+    return res.status(400).json({ error: "You must accept the terms and conditions to register" });
   }
 
   try {

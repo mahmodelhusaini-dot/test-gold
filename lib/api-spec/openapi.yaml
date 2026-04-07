@@ -393,11 +393,15 @@ components:
           type: string
         referralCode:
           type: string
+        legalConsent:
+          type: boolean
+          description: User must accept terms and conditions. Required — registration is rejected server-side if false or absent.
       required:
         - fullName
         - email
         - phone
         - password
+        - legalConsent
 
     LoginRequest:
       type: object

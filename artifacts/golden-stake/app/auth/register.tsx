@@ -64,6 +64,7 @@ export default function RegisterScreen() {
             phone: phone.trim(),
             password,
             referralCode: referralCode.trim() || undefined,
+            legalConsent: true,
           }),
         },
       );

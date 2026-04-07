@@ -24,6 +24,11 @@ export const RegisterBody = zod.object({
   phone: zod.string(),
   password: zod.string(),
   referralCode: zod.string().optional(),
+  legalConsent: zod
+    .boolean()
+    .describe(
+      "User must accept terms and conditions. Required — registration is rejected server-side if false or absent.",
+    ),
 });
 
 export const RegisterResponse = zod.object({

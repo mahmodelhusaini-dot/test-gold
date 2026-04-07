@@ -14,6 +14,15 @@ async function getAdminSecrets() {
   return data;
 }
 
+async function getMinDeposit(): Promise<number> {
+  const { data } = await supabase
+    .from("system_settings")
+    .select("min_deposit")
+    .limit(1)
+    .single();
+  return data?.min_deposit || 50;
+}
+
 router.get("/transactions", async (req, res) => {
   const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
@@ -74,8 +83,7 @@ router.post("/transactions/deposit", async (req, res) => {
   }
 
   try {
-    const settings = await getAdminSecrets();
-    const minDeposit = settings?.min_deposit || 50;
+    const minDeposit = await getMinDeposit();
 
     if (amount < minDeposit) {
       return res
@@ -107,10 +115,11 @@ router.post("/transactions/deposit", async (req, res) => {
       .eq("id", userId)
       .single();
 
-    if (settings?.telegram_bot_token && settings?.admin_telegram_id) {
+    const adminSecrets = await getAdminSecrets();
+    if (adminSecrets?.telegram_bot_token && adminSecrets?.admin_telegram_id) {
       sendTelegramMessage(
-        settings.telegram_bot_token,
-        settings.admin_telegram_id,
+        adminSecrets.telegram_bot_token,
+        adminSecrets.admin_telegram_id,
         formatDepositAlert(
           profile?.full_name || "Unknown",
           amount,

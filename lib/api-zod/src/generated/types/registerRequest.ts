@@ -12,4 +12,6 @@ export interface RegisterRequest {
   phone: string;
   password: string;
   referralCode?: string;
+  /** User must accept terms and conditions. Required — registration is rejected server-side if false or absent. */
+  legalConsent: boolean;
 }
