@@ -1,0 +1,209 @@
+import { Router } from "express";
+import { supabase } from "../lib/supabase";
+import { getUserFromToken } from "./profile";
+import {
+  sendTelegramMessage,
+  formatDepositAlert,
+  formatWithdrawalAlert,
+} from "../lib/telegram";
+
+const router = Router();
+
+async function getSystemSettings() {
+  const { data } = await supabase.from("system_settings").select("*").single();
+  return data;
+}
+
+router.get("/transactions", async (req, res) => {
+  const userId = await getUserFromToken(req.headers.authorization);
+  if (!userId) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("transactions")
+      .select("*")
+      .eq("user_id", userId)
+      .neq("type", "stake")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      req.log.error({ err: error }, "Get transactions error");
+      return res.status(500).json({ error: "Failed to fetch transactions" });
+    }
+
+    const transactions = (data || []).map((t) => ({
+      id: t.id,
+      userId: t.user_id,
+      type: t.type,
+      amount: t.amount,
+      status: t.status,
+      currency: t.currency,
+      txHash: t.tx_hash,
+      walletAddress: t.wallet_address,
+      notes: t.notes,
+      createdAt: t.created_at,
+    }));
+
+    return res.json(transactions);
+  } catch (err) {
+    req.log.error({ err }, "Get transactions error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/transactions/deposit", async (req, res) => {
+  const userId = await getUserFromToken(req.headers.authorization);
+  if (!userId) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const { amount, currency, txHash } = req.body;
+
+  if (!amount || !currency || !txHash) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  if (amount <= 0) {
+    return res.status(400).json({ error: "Invalid amount" });
+  }
+
+  try {
+    const settings = await getSystemSettings();
+    const minDeposit = settings?.min_deposit || 50;
+
+    if (amount < minDeposit) {
+      return res
+        .status(400)
+        .json({ error: `Minimum deposit is $${minDeposit}` });
+    }
+
+    const { data: transaction, error } = await supabase
+      .from("transactions")
+      .insert({
+        user_id: userId,
+        type: "deposit",
+        amount,
+        status: "pending",
+        currency,
+        tx_hash: txHash,
+      })
+      .select()
+      .single();
+
+    if (error || !transaction) {
+      req.log.error({ err: error }, "Create deposit error");
+      return res.status(500).json({ error: "Failed to create deposit" });
+    }
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", userId)
+      .single();
+
+    if (settings?.telegram_bot_token && settings?.admin_telegram_id) {
+      sendTelegramMessage(
+        settings.telegram_bot_token,
+        settings.admin_telegram_id,
+        formatDepositAlert(profile?.full_name || "Unknown", amount, currency, txHash),
+      );
+    }
+
+    return res.json({
+      id: transaction.id,
+      userId,
+      type: "deposit",
+      amount,
+      status: "pending",
+      currency,
+      txHash,
+      walletAddress: null,
+      notes: null,
+      createdAt: transaction.created_at,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Create deposit error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/transactions/withdraw", async (req, res) => {
+  const userId = await getUserFromToken(req.headers.authorization);
+  if (!userId) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const { amount, currency, walletAddress } = req.body;
+
+  if (!amount || !currency || !walletAddress) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  if (amount <= 0) {
+    return res.status(400).json({ error: "Invalid amount" });
+  }
+
+  try {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("balance, full_name")
+      .eq("id", userId)
+      .single();
+
+    if (!profile || profile.balance < amount) {
+      return res.status(400).json({ error: "Insufficient balance" });
+    }
+
+    const { data: transaction, error } = await supabase
+      .from("transactions")
+      .insert({
+        user_id: userId,
+        type: "withdrawal",
+        amount,
+        status: "pending",
+        currency,
+        wallet_address: walletAddress,
+      })
+      .select()
+      .single();
+
+    if (error || !transaction) {
+      req.log.error({ err: error }, "Create withdrawal error");
+      return res.status(500).json({ error: "Failed to create withdrawal" });
+    }
+
+    await supabase
+      .from("profiles")
+      .update({ balance: profile.balance - amount })
+      .eq("id", userId);
+
+    const settings = await getSystemSettings();
+    if (settings?.telegram_bot_token && settings?.admin_telegram_id) {
+      sendTelegramMessage(
+        settings.telegram_bot_token,
+        settings.admin_telegram_id,
+        formatWithdrawalAlert(profile.full_name || "Unknown", amount, currency, walletAddress),
+      );
+    }
+
+    return res.json({
+      id: transaction.id,
+      userId,
+      type: "withdrawal",
+      amount,
+      status: "pending",
+      currency,
+      txHash: null,
+      walletAddress,
+      notes: null,
+      createdAt: transaction.created_at,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Create withdrawal error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+export default router;

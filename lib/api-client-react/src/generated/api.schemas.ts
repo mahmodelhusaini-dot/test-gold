@@ -8,3 +8,165 @@
 export interface HealthStatus {
   status: string;
 }
+
+export interface ErrorResponse {
+  error: string;
+  message?: string;
+}
+
+export interface SuccessResponse {
+  success: boolean;
+}
+
+export interface RegisterRequest {
+  fullName: string;
+  email: string;
+  phone: string;
+  password: string;
+  referralCode?: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface Profile {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  balance: number;
+  totalInvested: number;
+  totalProfit: number;
+  referralCode: string;
+  referredBy?: string;
+  profitBonus: number;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: Profile;
+}
+
+export interface StakingPlan {
+  id: string;
+  name: string;
+  durationDays: number;
+  apyRate: number;
+  minAmount: number;
+  isActive: boolean;
+}
+
+export type StakeStatus = (typeof StakeStatus)[keyof typeof StakeStatus];
+
+export const StakeStatus = {
+  active: "active",
+  completed: "completed",
+  cancelled: "cancelled",
+} as const;
+
+export interface Stake {
+  id: string;
+  userId: string;
+  planId: string;
+  planName: string;
+  amount: number;
+  expectedProfit: number;
+  apyRate: number;
+  durationDays: number;
+  status: StakeStatus;
+  startDate: string;
+  endDate: string;
+  createdAt: string;
+}
+
+export interface CreateStakeRequest {
+  planId: string;
+  amount: number;
+}
+
+export type TransactionType =
+  (typeof TransactionType)[keyof typeof TransactionType];
+
+export const TransactionType = {
+  deposit: "deposit",
+  withdrawal: "withdrawal",
+  referral_bonus: "referral_bonus",
+  profit: "profit",
+} as const;
+
+export type TransactionStatus =
+  (typeof TransactionStatus)[keyof typeof TransactionStatus];
+
+export const TransactionStatus = {
+  pending: "pending",
+  approved: "approved",
+  rejected: "rejected",
+} as const;
+
+export interface Transaction {
+  id: string;
+  userId: string;
+  type: TransactionType;
+  amount: number;
+  status: TransactionStatus;
+  currency?: string;
+  txHash?: string;
+  walletAddress?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface DepositRequest {
+  amount: number;
+  currency: string;
+  txHash: string;
+}
+
+export interface WithdrawalRequest {
+  amount: number;
+  currency: string;
+  walletAddress: string;
+}
+
+export interface ReferralMember {
+  id: string;
+  fullName: string;
+  joinedAt: string;
+  totalInvested: number;
+  commission: number;
+}
+
+export interface ReferralInfo {
+  referralCode: string;
+  totalReferrals: number;
+  pendingCommission: number;
+  paidCommission: number;
+  team: ReferralMember[];
+}
+
+export interface Notification {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  isRead: boolean;
+  type: string;
+  createdAt: string;
+}
+
+export interface SystemSettings {
+  usdtWallet: string;
+  btcWallet: string;
+  ethWallet: string;
+  goldWallet: string;
+  minDeposit: number;
+  telegramBotToken?: string;
+  adminTelegramId?: string;
+  termsAndConditions: string;
+  privacyPolicy: string;
+  supportWhatsapp?: string;
+  supportTelegram?: string;
+}

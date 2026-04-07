@@ -10,6 +10,22 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication operations
+  - name: profile
+    description: User profile
+  - name: staking-plans
+    description: Staking plan management
+  - name: stakes
+    description: User stakes
+  - name: transactions
+    description: Deposit and withdrawal transactions
+  - name: referrals
+    description: Referral engine
+  - name: notifications
+    description: In-app notifications
+  - name: settings
+    description: System settings
 paths:
   /healthz:
     get:
@@ -24,6 +40,292 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "200":
+          description: Registration successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout user
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [profile]
+      summary: Get current user profile
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /staking-plans:
+    get:
+      operationId: getStakingPlans
+      tags: [staking-plans]
+      summary: List all staking plans
+      responses:
+        "200":
+          description: List of staking plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StakingPlan"
+
+  /stakes:
+    get:
+      operationId: getStakes
+      tags: [stakes]
+      summary: Get user's active stakes
+      responses:
+        "200":
+          description: List of user stakes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Stake"
+    post:
+      operationId: createStake
+      tags: [stakes]
+      summary: Create a new stake
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStakeRequest"
+      responses:
+        "200":
+          description: Stake created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stake"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /stakes/{id}/cancel:
+    post:
+      operationId: cancelStake
+      tags: [stakes]
+      summary: Cancel an active stake (returns principal only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stake cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stake"
+        "404":
+          description: Stake not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /transactions:
+    get:
+      operationId: getTransactions
+      tags: [transactions]
+      summary: Get user's transaction history
+      responses:
+        "200":
+          description: List of transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+
+  /transactions/deposit:
+    post:
+      operationId: createDeposit
+      tags: [transactions]
+      summary: Create a deposit request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DepositRequest"
+      responses:
+        "200":
+          description: Deposit request created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /transactions/withdraw:
+    post:
+      operationId: createWithdrawal
+      tags: [transactions]
+      summary: Create a withdrawal request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WithdrawalRequest"
+      responses:
+        "200":
+          description: Withdrawal request created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /referrals:
+    get:
+      operationId: getReferralInfo
+      tags: [referrals]
+      summary: Get referral info (code, stats, team)
+      responses:
+        "200":
+          description: Referral information
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReferralInfo"
+
+  /notifications:
+    get:
+      operationId: getNotifications
+      tags: [notifications]
+      summary: Get user notifications
+      responses:
+        "200":
+          description: List of notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notification"
+
+  /notifications/{id}/read:
+    post:
+      operationId: markNotificationRead
+      tags: [notifications]
+      summary: Mark notification as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Notification marked read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /settings:
+    get:
+      operationId: getSystemSettings
+      tags: [settings]
+      summary: Get system settings (wallet addresses, min deposit, etc.)
+      responses:
+        "200":
+          description: System settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemSettings"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +336,337 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+      required:
+        - error
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+      required:
+        - success
+
+    RegisterRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        password:
+          type: string
+        referralCode:
+          type: string
+      required:
+        - fullName
+        - email
+        - phone
+        - password
+
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required:
+        - email
+        - password
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: "#/components/schemas/Profile"
+      required:
+        - token
+        - user
+
+    Profile:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        fullName:
+          type: string
+        phone:
+          type: string
+        balance:
+          type: number
+        totalInvested:
+          type: number
+        totalProfit:
+          type: number
+        referralCode:
+          type: string
+        referredBy:
+          type: string
+        profitBonus:
+          type: number
+        createdAt:
+          type: string
+      required:
+        - id
+        - email
+        - fullName
+        - phone
+        - balance
+        - totalInvested
+        - totalProfit
+        - referralCode
+        - profitBonus
+        - createdAt
+
+    StakingPlan:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        durationDays:
+          type: number
+        apyRate:
+          type: number
+        minAmount:
+          type: number
+        isActive:
+          type: boolean
+      required:
+        - id
+        - name
+        - durationDays
+        - apyRate
+        - minAmount
+        - isActive
+
+    Stake:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        planId:
+          type: string
+        planName:
+          type: string
+        amount:
+          type: number
+        expectedProfit:
+          type: number
+        apyRate:
+          type: number
+        durationDays:
+          type: number
+        status:
+          type: string
+          enum: [active, completed, cancelled]
+        startDate:
+          type: string
+        endDate:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - userId
+        - planId
+        - planName
+        - amount
+        - expectedProfit
+        - apyRate
+        - durationDays
+        - status
+        - startDate
+        - endDate
+        - createdAt
+
+    CreateStakeRequest:
+      type: object
+      properties:
+        planId:
+          type: string
+        amount:
+          type: number
+      required:
+        - planId
+        - amount
+
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        type:
+          type: string
+          enum: [deposit, withdrawal, referral_bonus, profit]
+        amount:
+          type: number
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        currency:
+          type: string
+        txHash:
+          type: string
+        walletAddress:
+          type: string
+        notes:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - userId
+        - type
+        - amount
+        - status
+        - createdAt
+
+    DepositRequest:
+      type: object
+      properties:
+        amount:
+          type: number
+        currency:
+          type: string
+        txHash:
+          type: string
+      required:
+        - amount
+        - currency
+        - txHash
+
+    WithdrawalRequest:
+      type: object
+      properties:
+        amount:
+          type: number
+        currency:
+          type: string
+        walletAddress:
+          type: string
+      required:
+        - amount
+        - currency
+        - walletAddress
+
+    ReferralInfo:
+      type: object
+      properties:
+        referralCode:
+          type: string
+        totalReferrals:
+          type: number
+        pendingCommission:
+          type: number
+        paidCommission:
+          type: number
+        team:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReferralMember"
+      required:
+        - referralCode
+        - totalReferrals
+        - pendingCommission
+        - paidCommission
+        - team
+
+    ReferralMember:
+      type: object
+      properties:
+        id:
+          type: string
+        fullName:
+          type: string
+        joinedAt:
+          type: string
+        totalInvested:
+          type: number
+        commission:
+          type: number
+      required:
+        - id
+        - fullName
+        - joinedAt
+        - totalInvested
+        - commission
+
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        title:
+          type: string
+        message:
+          type: string
+        isRead:
+          type: boolean
+        type:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - userId
+        - title
+        - message
+        - isRead
+        - type
+        - createdAt
+
+    SystemSettings:
+      type: object
+      properties:
+        usdtWallet:
+          type: string
+        btcWallet:
+          type: string
+        ethWallet:
+          type: string
+        goldWallet:
+          type: string
+        minDeposit:
+          type: number
+        telegramBotToken:
+          type: string
+        adminTelegramId:
+          type: string
+        termsAndConditions:
+          type: string
+        privacyPolicy:
+          type: string
+        supportWhatsapp:
+          type: string
+        supportTelegram:
+          type: string
+      required:
+        - usdtWallet
+        - btcWallet
+        - ethWallet
+        - goldWallet
+        - minDeposit
+        - termsAndConditions
+        - privacyPolicy

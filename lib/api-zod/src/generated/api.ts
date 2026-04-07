@@ -14,3 +14,279 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * @summary Register new user
+ */
+export const RegisterBody = zod.object({
+  fullName: zod.string(),
+  email: zod.string(),
+  phone: zod.string(),
+  password: zod.string(),
+  referralCode: zod.string().optional(),
+});
+
+export const RegisterResponse = zod.object({
+  token: zod.string(),
+  user: zod.object({
+    id: zod.string(),
+    email: zod.string(),
+    fullName: zod.string(),
+    phone: zod.string(),
+    balance: zod.number(),
+    totalInvested: zod.number(),
+    totalProfit: zod.number(),
+    referralCode: zod.string(),
+    referredBy: zod.string().optional(),
+    profitBonus: zod.number(),
+    createdAt: zod.string(),
+  }),
+});
+
+/**
+ * @summary Login user
+ */
+export const LoginBody = zod.object({
+  email: zod.string(),
+  password: zod.string(),
+});
+
+export const LoginResponse = zod.object({
+  token: zod.string(),
+  user: zod.object({
+    id: zod.string(),
+    email: zod.string(),
+    fullName: zod.string(),
+    phone: zod.string(),
+    balance: zod.number(),
+    totalInvested: zod.number(),
+    totalProfit: zod.number(),
+    referralCode: zod.string(),
+    referredBy: zod.string().optional(),
+    profitBonus: zod.number(),
+    createdAt: zod.string(),
+  }),
+});
+
+/**
+ * @summary Logout user
+ */
+export const LogoutResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary Get current user profile
+ */
+export const GetProfileResponse = zod.object({
+  id: zod.string(),
+  email: zod.string(),
+  fullName: zod.string(),
+  phone: zod.string(),
+  balance: zod.number(),
+  totalInvested: zod.number(),
+  totalProfit: zod.number(),
+  referralCode: zod.string(),
+  referredBy: zod.string().optional(),
+  profitBonus: zod.number(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary List all staking plans
+ */
+export const GetStakingPlansResponseItem = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  durationDays: zod.number(),
+  apyRate: zod.number(),
+  minAmount: zod.number(),
+  isActive: zod.boolean(),
+});
+export const GetStakingPlansResponse = zod.array(GetStakingPlansResponseItem);
+
+/**
+ * @summary Get user's active stakes
+ */
+export const GetStakesResponseItem = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  planId: zod.string(),
+  planName: zod.string(),
+  amount: zod.number(),
+  expectedProfit: zod.number(),
+  apyRate: zod.number(),
+  durationDays: zod.number(),
+  status: zod.enum(["active", "completed", "cancelled"]),
+  startDate: zod.string(),
+  endDate: zod.string(),
+  createdAt: zod.string(),
+});
+export const GetStakesResponse = zod.array(GetStakesResponseItem);
+
+/**
+ * @summary Create a new stake
+ */
+export const CreateStakeBody = zod.object({
+  planId: zod.string(),
+  amount: zod.number(),
+});
+
+export const CreateStakeResponse = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  planId: zod.string(),
+  planName: zod.string(),
+  amount: zod.number(),
+  expectedProfit: zod.number(),
+  apyRate: zod.number(),
+  durationDays: zod.number(),
+  status: zod.enum(["active", "completed", "cancelled"]),
+  startDate: zod.string(),
+  endDate: zod.string(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Cancel an active stake (returns principal only)
+ */
+export const CancelStakeParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const CancelStakeResponse = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  planId: zod.string(),
+  planName: zod.string(),
+  amount: zod.number(),
+  expectedProfit: zod.number(),
+  apyRate: zod.number(),
+  durationDays: zod.number(),
+  status: zod.enum(["active", "completed", "cancelled"]),
+  startDate: zod.string(),
+  endDate: zod.string(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Get user's transaction history
+ */
+export const GetTransactionsResponseItem = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  type: zod.enum(["deposit", "withdrawal", "referral_bonus", "profit"]),
+  amount: zod.number(),
+  status: zod.enum(["pending", "approved", "rejected"]),
+  currency: zod.string().optional(),
+  txHash: zod.string().optional(),
+  walletAddress: zod.string().optional(),
+  notes: zod.string().optional(),
+  createdAt: zod.string(),
+});
+export const GetTransactionsResponse = zod.array(GetTransactionsResponseItem);
+
+/**
+ * @summary Create a deposit request
+ */
+export const CreateDepositBody = zod.object({
+  amount: zod.number(),
+  currency: zod.string(),
+  txHash: zod.string(),
+});
+
+export const CreateDepositResponse = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  type: zod.enum(["deposit", "withdrawal", "referral_bonus", "profit"]),
+  amount: zod.number(),
+  status: zod.enum(["pending", "approved", "rejected"]),
+  currency: zod.string().optional(),
+  txHash: zod.string().optional(),
+  walletAddress: zod.string().optional(),
+  notes: zod.string().optional(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Create a withdrawal request
+ */
+export const CreateWithdrawalBody = zod.object({
+  amount: zod.number(),
+  currency: zod.string(),
+  walletAddress: zod.string(),
+});
+
+export const CreateWithdrawalResponse = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  type: zod.enum(["deposit", "withdrawal", "referral_bonus", "profit"]),
+  amount: zod.number(),
+  status: zod.enum(["pending", "approved", "rejected"]),
+  currency: zod.string().optional(),
+  txHash: zod.string().optional(),
+  walletAddress: zod.string().optional(),
+  notes: zod.string().optional(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Get referral info (code, stats, team)
+ */
+export const GetReferralInfoResponse = zod.object({
+  referralCode: zod.string(),
+  totalReferrals: zod.number(),
+  pendingCommission: zod.number(),
+  paidCommission: zod.number(),
+  team: zod.array(
+    zod.object({
+      id: zod.string(),
+      fullName: zod.string(),
+      joinedAt: zod.string(),
+      totalInvested: zod.number(),
+      commission: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Get user notifications
+ */
+export const GetNotificationsResponseItem = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  title: zod.string(),
+  message: zod.string(),
+  isRead: zod.boolean(),
+  type: zod.string(),
+  createdAt: zod.string(),
+});
+export const GetNotificationsResponse = zod.array(GetNotificationsResponseItem);
+
+/**
+ * @summary Mark notification as read
+ */
+export const MarkNotificationReadParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const MarkNotificationReadResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary Get system settings (wallet addresses, min deposit, etc.)
+ */
+export const GetSystemSettingsResponse = zod.object({
+  usdtWallet: zod.string(),
+  btcWallet: zod.string(),
+  ethWallet: zod.string(),
+  goldWallet: zod.string(),
+  minDeposit: zod.number(),
+  telegramBotToken: zod.string().optional(),
+  adminTelegramId: zod.string().optional(),
+  termsAndConditions: zod.string(),
+  privacyPolicy: zod.string(),
+  supportWhatsapp: zod.string().optional(),
+  supportTelegram: zod.string().optional(),
+});

@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "Golden Stake"
+version = "1.0.0"
+id = "artifacts/golden-stake"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/" ]
+localPort = 19710
+
+[services.development]
+run = "pnpm --filter @workspace/golden-stake run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/golden-stake", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/golden-stake", "run", "serve" ]
+
+[services.env]
+PORT = "19710"
+BASE_PATH = "/"

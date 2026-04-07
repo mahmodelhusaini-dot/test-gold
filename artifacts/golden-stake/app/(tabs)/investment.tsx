@@ -1,0 +1,551 @@
+import React, { useState, useEffect } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { router } from "expo-router";
+import { Feather } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { useColors } from "@/hooks/useColors";
+import { useAuth } from "@/contexts/AuthContext";
+import { GoldButton } from "@/components/GoldButton";
+import {
+  useGetStakingPlans,
+  useGetStakes,
+  useCreateStake,
+  useCancelStake,
+} from "@workspace/api-client-react";
+
+interface StakingPlan {
+  id: string;
+  name: string;
+  durationDays: number;
+  apyRate: number;
+  minAmount: number;
+  isActive: boolean;
+}
+
+export default function InvestmentScreen() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+
+  const [selectedPlan, setSelectedPlan] = useState<StakingPlan | null>(null);
+  const [stakeAmount, setStakeAmount] = useState("");
+  const [showStakeModal, setShowStakeModal] = useState(false);
+  const [showDisclaimerModal, setShowDisclaimerModal] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelStakeId, setCancelStakeId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) {
+      router.replace("/auth/login");
+    }
+  }, [user]);
+
+  const {
+    data: plans,
+    isLoading: plansLoading,
+    refetch: refetchPlans,
+  } = useGetStakingPlans({
+    query: { enabled: !!user },
+  });
+
+  const {
+    data: stakes,
+    isLoading: stakesLoading,
+    refetch: refetchStakes,
+  } = useGetStakes({
+    query: { enabled: !!user },
+  });
+
+  const { mutateAsync: createStake, isPending: creating } = useCreateStake();
+  const { mutateAsync: cancelStake, isPending: cancelling } = useCancelStake();
+
+  function handlePlanPress(plan: StakingPlan) {
+    setSelectedPlan(plan);
+    setStakeAmount("");
+    setShowDisclaimerModal(true);
+  }
+
+  function handleConfirmDisclaimer() {
+    setShowDisclaimerModal(false);
+    setShowStakeModal(true);
+  }
+
+  async function handleStake() {
+    if (!selectedPlan || !stakeAmount) return;
+    const amount = parseFloat(stakeAmount);
+    if (isNaN(amount) || amount <= 0) {
+      Alert.alert("خطأ", "أدخل مبلغاً صحيحاً");
+      return;
+    }
+    try {
+      await createStake({ data: { planId: selectedPlan.id, amount } });
+      setShowStakeModal(false);
+      setSelectedPlan(null);
+      setStakeAmount("");
+      refetchStakes();
+      Alert.alert("نجاح", "تم إنشاء الاستثمار بنجاح");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "فشل إنشاء الاستثمار";
+      Alert.alert("خطأ", message);
+    }
+  }
+
+  async function handleCancelStake() {
+    if (!cancelStakeId) return;
+    try {
+      await cancelStake({ id: cancelStakeId });
+      setShowCancelModal(false);
+      setCancelStakeId(null);
+      refetchStakes();
+      Alert.alert("تم الإلغاء", "تم إلغاء الاستثمار وإعادة رأس المال");
+    } catch {
+      Alert.alert("خطأ", "فشل إلغاء الاستثمار");
+    }
+  }
+
+  const activeStakes = (stakes || []).filter((s) => s.status === "active");
+
+  return (
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingBottom:
+            Platform.OS === "web" ? 120 : insets.bottom + 90,
+        },
+      ]}
+      showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={plansLoading || stakesLoading}
+          onRefresh={() => { refetchPlans(); refetchStakes(); }}
+          tintColor={colors.gold}
+        />
+      }
+    >
+      <Text style={[styles.pageTitle, { color: colors.foreground }]}>
+        خطط الاستثمار
+      </Text>
+
+      {plansLoading ? (
+        <ActivityIndicator color={colors.gold} size="large" />
+      ) : (
+        <View style={styles.plansGrid}>
+          {(plans || []).map((plan) => (
+            <TouchableOpacity
+              key={plan.id}
+              style={[
+                styles.planCard,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+              onPress={() => handlePlanPress(plan as StakingPlan)}
+              testID={`plan-card-${plan.id}`}
+            >
+              <View style={[styles.planBadge, { backgroundColor: "rgba(212,175,55,0.15)" }]}>
+                <Text style={[styles.planDuration, { color: colors.gold }]}>
+                  {plan.durationDays} يوم
+                </Text>
+              </View>
+              <Text style={[styles.planName, { color: colors.foreground }]}>
+                {plan.name}
+              </Text>
+              <View style={styles.planApyRow}>
+                <Text style={[styles.planApyLabel, { color: colors.mutedForeground }]}>
+                  العائد السنوي
+                </Text>
+                <Text style={[styles.planApy, { color: colors.success }]}>
+                  {plan.apyRate}%
+                </Text>
+              </View>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <Text style={[styles.planMin, { color: colors.mutedForeground }]}>
+                الحد الأدنى: ${plan.minAmount}
+              </Text>
+              <GoldButton
+                title="استثمر الآن"
+                onPress={() => handlePlanPress(plan as StakingPlan)}
+                style={{ marginTop: 8 }}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
+      <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+        استثماراتي النشطة
+      </Text>
+
+      {stakesLoading ? (
+        <ActivityIndicator color={colors.gold} />
+      ) : activeStakes.length === 0 ? (
+        <View style={[styles.emptyState, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Feather name="trending-up" size={32} color={colors.mutedForeground} />
+          <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+            لا توجد استثمارات نشطة
+          </Text>
+        </View>
+      ) : (
+        activeStakes.map((stake) => {
+          const endDate = new Date(stake.endDate);
+          const daysLeft = Math.max(
+            0,
+            Math.ceil((endDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)),
+          );
+          return (
+            <View
+              key={stake.id}
+              style={[
+                styles.stakeCard,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <View style={styles.stakeHeader}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setCancelStakeId(stake.id);
+                    setShowCancelModal(true);
+                  }}
+                  style={[styles.cancelBtn, { borderColor: colors.destructive }]}
+                >
+                  <Text style={[styles.cancelBtnText, { color: colors.destructive }]}>
+                    إلغاء
+                  </Text>
+                </TouchableOpacity>
+                <Text style={[styles.stakeName, { color: colors.foreground }]}>
+                  {stake.planName}
+                </Text>
+              </View>
+              <View style={styles.stakeDetails}>
+                <View style={styles.stakeDetailRow}>
+                  <Text style={[styles.stakeDetailValue, { color: colors.gold }]}>
+                    ${stake.amount.toLocaleString("en")}
+                  </Text>
+                  <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>
+                    المبلغ المستثمر
+                  </Text>
+                </View>
+                <View style={styles.stakeDetailRow}>
+                  <Text style={[styles.stakeDetailValue, { color: colors.success }]}>
+                    ${stake.expectedProfit.toFixed(2)}
+                  </Text>
+                  <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>
+                    الربح المتوقع
+                  </Text>
+                </View>
+                <View style={styles.stakeDetailRow}>
+                  <Text style={[styles.stakeDetailValue, { color: colors.foreground }]}>
+                    {daysLeft} يوم
+                  </Text>
+                  <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>
+                    متبقي
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.progressBar, { backgroundColor: colors.border }]}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      backgroundColor: colors.gold,
+                      width: `${Math.min(100, 100 - (daysLeft / stake.durationDays) * 100)}%`,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          );
+        })
+      )}
+
+      <Modal visible={showDisclaimerModal} transparent animationType="fade">
+        <View style={styles.overlay}>
+          <View style={[styles.modal, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.warningIcon}>
+              <Feather name="alert-triangle" size={36} color={colors.warning} />
+            </View>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+              تنبيه هام
+            </Text>
+            <Text style={[styles.modalText, { color: colors.mutedForeground }]}>
+              تنبيه: العوائد تقديرية وغير مضمونة. الاستثمار في العملات الرقمية ينطوي على مخاطر عالية. لا تستثمر أكثر مما يمكنك تحمل خسارته.
+            </Text>
+            <View style={styles.modalButtons}>
+              <GoldButton
+                title="أفهم وأوافق"
+                onPress={handleConfirmDisclaimer}
+              />
+              <GoldButton
+                title="إلغاء"
+                onPress={() => setShowDisclaimerModal(false)}
+                variant="outline"
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showStakeModal} transparent animationType="slide">
+        <View style={styles.overlay}>
+          <View style={[styles.modal, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+              استثمار في {selectedPlan?.name}
+            </Text>
+            <View style={styles.planInfo}>
+              <Text style={[styles.planInfoText, { color: colors.mutedForeground }]}>
+                المدة: {selectedPlan?.durationDays} يوم | العائد: {selectedPlan?.apyRate}% سنوياً
+              </Text>
+            </View>
+            <TextInput
+              style={[
+                styles.amountInput,
+                { backgroundColor: colors.surface, borderColor: colors.border, color: colors.foreground },
+              ]}
+              placeholder={`الحد الأدنى: $${selectedPlan?.minAmount}`}
+              placeholderTextColor={colors.mutedForeground}
+              value={stakeAmount}
+              onChangeText={setStakeAmount}
+              keyboardType="numeric"
+            />
+            {stakeAmount && selectedPlan ? (
+              <Text style={[styles.profitEstimate, { color: colors.success }]}>
+                الربح المتوقع: $
+                {(
+                  (parseFloat(stakeAmount) * selectedPlan.apyRate * selectedPlan.durationDays) /
+                  (365 * 100)
+                ).toFixed(2)}
+              </Text>
+            ) : null}
+            <View style={styles.modalButtons}>
+              <GoldButton
+                title="تأكيد الاستثمار"
+                onPress={handleStake}
+                loading={creating}
+              />
+              <GoldButton
+                title="إلغاء"
+                onPress={() => setShowStakeModal(false)}
+                variant="outline"
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showCancelModal} transparent animationType="fade">
+        <View style={styles.overlay}>
+          <View style={[styles.modal, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Feather name="alert-circle" size={36} color={colors.destructive} />
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+              إلغاء الاستثمار
+            </Text>
+            <Text style={[styles.modalText, { color: colors.mutedForeground }]}>
+              عند إلغاء الاستثمار، ستسترد رأس المال فقط دون الأرباح المتوقعة.
+            </Text>
+            <View style={styles.modalButtons}>
+              <GoldButton
+                title="تأكيد الإلغاء"
+                onPress={handleCancelStake}
+                loading={cancelling}
+                variant="danger"
+              />
+              <GoldButton
+                title="العودة"
+                onPress={() => setShowCancelModal(false)}
+                variant="outline"
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: { padding: 20, gap: 20 },
+  pageTitle: {
+    fontSize: 26,
+    fontFamily: "Inter_700Bold",
+    textAlign: "right",
+  },
+  plansGrid: { gap: 16 },
+  planCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 20,
+    gap: 12,
+  },
+  planBadge: {
+    alignSelf: "flex-end",
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  planDuration: {
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+  },
+  planName: {
+    fontSize: 20,
+    fontFamily: "Inter_700Bold",
+    textAlign: "right",
+  },
+  planApyRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  planApy: {
+    fontSize: 28,
+    fontFamily: "Inter_700Bold",
+  },
+  planApyLabel: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+  },
+  divider: { height: 1 },
+  planMin: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    textAlign: "right",
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontFamily: "Inter_700Bold",
+    textAlign: "right",
+    marginTop: 8,
+  },
+  emptyState: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 32,
+    alignItems: "center",
+    gap: 12,
+  },
+  emptyText: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+  },
+  stakeCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 20,
+    gap: 16,
+  },
+  stakeHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  stakeName: {
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+  },
+  cancelBtn: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  cancelBtnText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  stakeDetails: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  stakeDetailRow: { alignItems: "center", gap: 4 },
+  stakeDetailValue: {
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
+  },
+  stakeDetailLabel: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+  },
+  progressBar: {
+    height: 4,
+    borderRadius: 2,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    borderRadius: 2,
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.7)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 24,
+  },
+  modal: {
+    width: "100%",
+    maxWidth: 380,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 24,
+    gap: 16,
+    alignItems: "center",
+  },
+  warningIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "rgba(245,158,11,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontFamily: "Inter_700Bold",
+    textAlign: "center",
+  },
+  modalText: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+    lineHeight: 22,
+  },
+  planInfo: { alignItems: "center" },
+  planInfoText: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+  },
+  amountInput: {
+    width: "100%",
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    fontSize: 16,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+  },
+  profitEstimate: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+    textAlign: "center",
+  },
+  modalButtons: {
+    width: "100%",
+    gap: 12,
+  },
+});

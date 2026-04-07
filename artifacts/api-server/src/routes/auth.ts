@@ -1,0 +1,163 @@
+import { Router } from "express";
+import { supabase } from "../lib/supabase";
+import {
+  sendTelegramMessage,
+  formatRegistrationAlert,
+} from "../lib/telegram";
+
+const router = Router();
+
+function generateReferralCode(): string {
+  return Math.random().toString(36).substring(2, 8).toUpperCase();
+}
+
+async function getSystemSettings() {
+  const { data } = await supabase.from("system_settings").select("*").single();
+  return data;
+}
+
+router.post("/register", async (req, res) => {
+  const { fullName, email, phone, password, referralCode } = req.body;
+
+  if (!fullName || !email || !phone || !password) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  try {
+    const { data: authData, error: authError } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { full_name: fullName, phone },
+      },
+    });
+
+    if (authError) {
+      return res.status(400).json({ error: authError.message });
+    }
+
+    if (!authData.user) {
+      return res.status(400).json({ error: "Registration failed" });
+    }
+
+    let referredBy: string | null = null;
+    let profitBonus = 0;
+
+    if (referralCode) {
+      const { data: referrer } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("referral_code", referralCode)
+        .single();
+
+      if (referrer) {
+        referredBy = referrer.id;
+        profitBonus = 1;
+      }
+    }
+
+    const userReferralCode = generateReferralCode();
+
+    const { error: profileError } = await supabase.from("profiles").upsert({
+      id: authData.user.id,
+      email,
+      full_name: fullName,
+      phone,
+      balance: 0,
+      total_invested: 0,
+      total_profit: 0,
+      referral_code: userReferralCode,
+      referred_by: referredBy,
+      profit_bonus: profitBonus,
+    });
+
+    if (profileError) {
+      req.log.error({ err: profileError }, "Error creating profile");
+    }
+
+    const settings = await getSystemSettings();
+    if (settings?.telegram_bot_token && settings?.admin_telegram_id) {
+      sendTelegramMessage(
+        settings.telegram_bot_token,
+        settings.admin_telegram_id,
+        formatRegistrationAlert(fullName, email, phone),
+      );
+    }
+
+    const token = authData.session?.access_token || "";
+
+    const profile = {
+      id: authData.user.id,
+      email,
+      fullName,
+      phone,
+      balance: 0,
+      totalInvested: 0,
+      totalProfit: 0,
+      referralCode: userReferralCode,
+      referredBy,
+      profitBonus,
+      createdAt: authData.user.created_at,
+    };
+
+    return res.json({ token, user: profile });
+  } catch (err) {
+    req.log.error({ err }, "Register error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/login", async (req, res) => {
+  const { email, password } = req.body;
+
+  if (!email || !password) {
+    return res.status(400).json({ error: "Email and password required" });
+  }
+
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error || !data.user) {
+      return res.status(401).json({ error: "Invalid credentials" });
+    }
+
+    const { data: profileData } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", data.user.id)
+      .single();
+
+    if (!profileData) {
+      return res.status(404).json({ error: "Profile not found" });
+    }
+
+    const profile = {
+      id: profileData.id,
+      email: profileData.email,
+      fullName: profileData.full_name,
+      phone: profileData.phone,
+      balance: profileData.balance || 0,
+      totalInvested: profileData.total_invested || 0,
+      totalProfit: profileData.total_profit || 0,
+      referralCode: profileData.referral_code,
+      referredBy: profileData.referred_by,
+      profitBonus: profileData.profit_bonus || 0,
+      createdAt: profileData.created_at,
+    };
+
+    return res.json({ token: data.session.access_token, user: profile });
+  } catch (err) {
+    req.log.error({ err }, "Login error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/logout", async (req, res) => {
+  await supabase.auth.signOut();
+  return res.json({ success: true });
+});
+
+export default router;
