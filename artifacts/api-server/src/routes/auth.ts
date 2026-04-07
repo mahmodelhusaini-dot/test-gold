@@ -69,25 +69,50 @@ router.post("/register", async (req, res) => {
 
     const userReferralCode = generateReferralCode();
 
+    // Step 1: Insert minimal required columns only (id, full_name, phone)
     const { error: profileError } = await supabase.from("profiles").upsert({
       id: authData.user.id,
       full_name: fullName,
       phone,
-      balance: 0,
-      total_invested: 0,
-      total_profit: 0,
-      referral_code: userReferralCode,
-      referred_by: referredBy,
-      profit_bonus: profitBonus,
     });
 
     if (profileError) {
-      req.log.error({ err: profileError }, "Error creating profile — attempting to delete orphaned auth user");
+      req.log.error(
+        {
+          err: profileError,
+          code: (profileError as { code?: string }).code,
+          message: profileError.message,
+          details: (profileError as { details?: string }).details,
+          hint: (profileError as { hint?: string }).hint,
+          userId: authData.user.id,
+        },
+        "PROFILE INSERT FAILED — attempting to delete orphaned auth user",
+      );
       const { error: deleteError } = await supabase.auth.admin.deleteUser(authData.user.id);
       if (deleteError) {
         req.log.error({ err: deleteError }, "Failed to clean up orphaned auth user");
       }
       return res.status(500).json({ error: "Failed to create user profile. Please try again." });
+    }
+
+    // Step 2: Patch extended columns — silently skip if column doesn't exist yet
+    const extendedPatch: Record<string, unknown> = {
+      referral_code: userReferralCode,
+      balance: 0,
+      total_invested: 0,
+      total_profit: 0,
+      referred_by: referredBy,
+      profit_bonus: profitBonus,
+    };
+    const { error: patchError } = await supabase
+      .from("profiles")
+      .update(extendedPatch)
+      .eq("id", authData.user.id);
+    if (patchError) {
+      req.log.warn(
+        { err: patchError, code: (patchError as { code?: string }).code },
+        "Extended profile patch failed — some columns may not exist yet. Run supabase-fix-profiles.sql to add them.",
+      );
     }
 
     const settings = await getAdminSecrets();
