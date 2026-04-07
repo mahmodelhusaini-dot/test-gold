@@ -5,10 +5,11 @@ import {
   Inter_700Bold,
   useFonts,
 } from "@expo-google-fonts/inter";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { I18nManager } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -33,7 +34,14 @@ const queryClient = new QueryClient({
   },
 });
 
-function RootLayoutNav() {
+function RootLayoutNav({ onboardingDone }: { onboardingDone: boolean | null }) {
+  useEffect(() => {
+    if (onboardingDone === null) return;
+    if (!onboardingDone) {
+      router.replace("/onboarding");
+    }
+  }, [onboardingDone]);
+
   return (
     <Stack
       screenOptions={{
@@ -44,6 +52,7 @@ function RootLayoutNav() {
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "fade" }} />
       <Stack.Screen name="auth/login" options={{ headerShown: false }} />
       <Stack.Screen name="auth/register" options={{ headerShown: false }} />
       <Stack.Screen
@@ -61,14 +70,21 @@ export default function RootLayout() {
     Inter_600SemiBold,
     Inter_700Bold,
   });
+  const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
+    AsyncStorage.getItem("onboarding_done").then((val) => {
+      setOnboardingDone(val === "true");
+    });
+  }, []);
+
+  useEffect(() => {
+    if ((fontsLoaded || fontError) && onboardingDone !== null) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, fontError]);
+  }, [fontsLoaded, fontError, onboardingDone]);
 
-  if (!fontsLoaded && !fontError) return null;
+  if ((!fontsLoaded && !fontError) || onboardingDone === null) return null;
 
   return (
     <SafeAreaProvider>
@@ -77,7 +93,7 @@ export default function RootLayout() {
           <AuthProvider>
             <GestureHandlerRootView style={{ flex: 1 }}>
               <KeyboardProvider>
-                <RootLayoutNav />
+                <RootLayoutNav onboardingDone={onboardingDone} />
               </KeyboardProvider>
             </GestureHandlerRootView>
           </AuthProvider>

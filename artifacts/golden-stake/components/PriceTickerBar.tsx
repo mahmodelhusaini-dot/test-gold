@@ -37,7 +37,7 @@ export function PriceTickerBar() {
   async function fetchPrices() {
     try {
       const response = await fetch(
-        "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,tether,gold&vs_currencies=usd&include_24hr_change=true",
+        "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,tether,pax-gold&vs_currencies=usd&include_24hr_change=true",
         { headers: { Accept: "application/json" } },
       );
       if (!response.ok) return;
@@ -63,8 +63,8 @@ export function PriceTickerBar() {
         },
         {
           symbol: "GOLD",
-          price: data.gold?.usd || FALLBACK_PRICES[3].price,
-          change: data.gold?.usd_24h_change || FALLBACK_PRICES[3].change,
+          price: data["pax-gold"]?.usd || FALLBACK_PRICES[3].price,
+          change: data["pax-gold"]?.usd_24h_change || FALLBACK_PRICES[3].change,
         },
       ];
       setPrices(updated);

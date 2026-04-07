@@ -502,7 +502,7 @@ components:
           type: number
         status:
           type: string
-          enum: [active, completed, cancelled]
+          enum: [pending, active, completed, cancelled]
         startDate:
           type: string
         endDate:

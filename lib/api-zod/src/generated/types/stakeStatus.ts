@@ -9,6 +9,7 @@
 export type StakeStatus = (typeof StakeStatus)[keyof typeof StakeStatus];
 
 export const StakeStatus = {
+  pending: "pending",
   active: "active",
   completed: "completed",
   cancelled: "cancelled",
