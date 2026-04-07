@@ -15,9 +15,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/contexts/AuthContext";
+import type { Notification } from "@workspace/api-client-react";
 import {
   useGetNotifications,
   useMarkNotificationRead,
+  getGetNotificationsQueryKey,
 } from "@workspace/api-client-react";
 
 const TYPE_ICONS: Record<string, string> = {
@@ -48,7 +50,7 @@ export default function NotificationsScreen() {
     isLoading,
     refetch,
   } = useGetNotifications({
-    query: { enabled: !!user },
+    query: { enabled: !!user, queryKey: getGetNotificationsQueryKey() },
   });
 
   const { mutateAsync: markRead } = useMarkNotificationRead();
@@ -101,7 +103,7 @@ export default function NotificationsScreen() {
         </View>
       ) : (
         <View style={styles.list}>
-          {(notifications || []).map((notif) => {
+          {(notifications || []).map((notif: Notification) => {
             const iconName =
               (TYPE_ICONS[notif.type] as keyof typeof Feather.glyphMap) ||
               "info";

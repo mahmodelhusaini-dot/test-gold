@@ -288,3 +288,24 @@ export const GetSystemSettingsResponse = zod.object({
   supportWhatsapp: zod.string().optional(),
   supportTelegram: zod.string().optional(),
 });
+
+/**
+ * @summary Update system settings (admin only — requires X-Admin-Key header)
+ */
+export const UpdateSystemSettingsBody = zod.object({
+  usdtWallet: zod.string().optional(),
+  btcWallet: zod.string().optional(),
+  ethWallet: zod.string().optional(),
+  goldWallet: zod.string().optional(),
+  minDeposit: zod.number().optional(),
+  telegramBotToken: zod.string().optional(),
+  adminTelegramId: zod.string().optional(),
+  termsAndConditions: zod.string().optional(),
+  privacyPolicy: zod.string().optional(),
+  supportWhatsapp: zod.string().optional(),
+  supportTelegram: zod.string().optional(),
+});
+
+export const UpdateSystemSettingsResponse = zod.object({
+  success: zod.boolean(),
+});

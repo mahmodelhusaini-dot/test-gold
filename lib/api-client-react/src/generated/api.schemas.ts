@@ -168,3 +168,17 @@ export interface SystemSettings {
   supportWhatsapp?: string;
   supportTelegram?: string;
 }
+
+export interface UpdateSystemSettingsRequest {
+  usdtWallet?: string;
+  btcWallet?: string;
+  ethWallet?: string;
+  goldWallet?: string;
+  minDeposit?: number;
+  telegramBotToken?: string;
+  adminTelegramId?: string;
+  termsAndConditions?: string;
+  privacyPolicy?: string;
+  supportWhatsapp?: string;
+  supportTelegram?: string;
+}

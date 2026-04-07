@@ -21,11 +21,14 @@ import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/contexts/AuthContext";
 import { GoldButton } from "@/components/GoldButton";
 import { GoldInput } from "@/components/GoldInput";
+import type { Transaction } from "@workspace/api-client-react";
 import {
   useGetTransactions,
   useGetSystemSettings,
   useCreateDeposit,
   useCreateWithdrawal,
+  getGetTransactionsQueryKey,
+  getGetSystemSettingsQueryKey,
 } from "@workspace/api-client-react";
 
 const CURRENCIES = ["USDT", "BTC", "ETH", "GOLD"];
@@ -48,11 +51,11 @@ export default function WalletScreen() {
   }, [user]);
 
   const { data: transactions, isLoading, refetch } = useGetTransactions({
-    query: { enabled: !!user },
+    query: { enabled: !!user, queryKey: getGetTransactionsQueryKey() },
   });
 
   const { data: settings } = useGetSystemSettings({
-    query: { enabled: !!user },
+    query: { enabled: !!user, queryKey: getGetSystemSettingsQueryKey() },
   });
 
   const { mutateAsync: createDeposit, isPending: depositing } = useCreateDeposit();
@@ -189,7 +192,7 @@ export default function WalletScreen() {
             </View>
           ) : (
             <View style={styles.txList}>
-              {(transactions || []).map((tx) => (
+              {(transactions || []).map((tx: Transaction) => (
                 <View
                   key={tx.id}
                   style={[

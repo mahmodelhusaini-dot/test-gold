@@ -19,21 +19,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/contexts/AuthContext";
 import { GoldButton } from "@/components/GoldButton";
+import type { StakingPlan, Stake } from "@workspace/api-client-react";
 import {
   useGetStakingPlans,
   useGetStakes,
   useCreateStake,
   useCancelStake,
+  getGetStakingPlansQueryKey,
+  getGetStakesQueryKey,
 } from "@workspace/api-client-react";
-
-interface StakingPlan {
-  id: string;
-  name: string;
-  durationDays: number;
-  apyRate: number;
-  minAmount: number;
-  isActive: boolean;
-}
 
 export default function InvestmentScreen() {
   const colors = useColors();
@@ -58,7 +52,7 @@ export default function InvestmentScreen() {
     isLoading: plansLoading,
     refetch: refetchPlans,
   } = useGetStakingPlans({
-    query: { enabled: !!user },
+    query: { enabled: !!user, queryKey: getGetStakingPlansQueryKey() },
   });
 
   const {
@@ -66,7 +60,7 @@ export default function InvestmentScreen() {
     isLoading: stakesLoading,
     refetch: refetchStakes,
   } = useGetStakes({
-    query: { enabled: !!user },
+    query: { enabled: !!user, queryKey: getGetStakesQueryKey() },
   });
 
   const { mutateAsync: createStake, isPending: creating } = useCreateStake();
@@ -145,14 +139,14 @@ export default function InvestmentScreen() {
         <ActivityIndicator color={colors.gold} size="large" />
       ) : (
         <View style={styles.plansGrid}>
-          {(plans || []).map((plan) => (
+          {(plans || []).map((plan: StakingPlan) => (
             <TouchableOpacity
               key={plan.id}
               style={[
                 styles.planCard,
                 { backgroundColor: colors.card, borderColor: colors.border },
               ]}
-              onPress={() => handlePlanPress(plan as StakingPlan)}
+              onPress={() => handlePlanPress(plan)}
               testID={`plan-card-${plan.id}`}
             >
               <View style={[styles.planBadge, { backgroundColor: "rgba(212,175,55,0.15)" }]}>
@@ -177,7 +171,7 @@ export default function InvestmentScreen() {
               </Text>
               <GoldButton
                 title="استثمر الآن"
-                onPress={() => handlePlanPress(plan as StakingPlan)}
+                onPress={() => handlePlanPress(plan)}
                 style={{ marginTop: 8 }}
               />
             </TouchableOpacity>
@@ -199,7 +193,7 @@ export default function InvestmentScreen() {
           </Text>
         </View>
       ) : (
-        activeStakes.map((stake) => {
+        activeStakes.map((stake: Stake) => {
           const endDate = new Date(stake.endDate);
           const daysLeft = Math.max(
             0,

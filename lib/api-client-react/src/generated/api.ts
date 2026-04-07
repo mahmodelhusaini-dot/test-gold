@@ -32,6 +32,7 @@ import type {
   SuccessResponse,
   SystemSettings,
   Transaction,
+  UpdateSystemSettingsRequest,
   WithdrawalRequest,
 } from "./api.schemas";
 
@@ -1311,3 +1312,90 @@ export function useGetSystemSettings<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Update system settings (admin only — requires X-Admin-Key header)
+ */
+export const getUpdateSystemSettingsUrl = () => {
+  return `/api/settings`;
+};
+
+export const updateSystemSettings = async (
+  updateSystemSettingsRequest: UpdateSystemSettingsRequest,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getUpdateSystemSettingsUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateSystemSettingsRequest),
+  });
+};
+
+export const getUpdateSystemSettingsMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateSystemSettings>>,
+    TError,
+    { data: BodyType<UpdateSystemSettingsRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateSystemSettings>>,
+  TError,
+  { data: BodyType<UpdateSystemSettingsRequest> },
+  TContext
+> => {
+  const mutationKey = ["updateSystemSettings"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateSystemSettings>>,
+    { data: BodyType<UpdateSystemSettingsRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return updateSystemSettings(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateSystemSettingsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateSystemSettings>>
+>;
+export type UpdateSystemSettingsMutationBody =
+  BodyType<UpdateSystemSettingsRequest>;
+export type UpdateSystemSettingsMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update system settings (admin only — requires X-Admin-Key header)
+ */
+export const useUpdateSystemSettings = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateSystemSettings>>,
+    TError,
+    { data: BodyType<UpdateSystemSettingsRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateSystemSettings>>,
+  TError,
+  { data: BodyType<UpdateSystemSettingsRequest> },
+  TContext
+> => {
+  return useMutation(getUpdateSystemSettingsMutationOptions(options));
+};

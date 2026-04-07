@@ -326,6 +326,32 @@ paths:
               schema:
                 $ref: "#/components/schemas/SystemSettings"
 
+    put:
+      operationId: updateSystemSettings
+      tags: [settings]
+      summary: Update system settings (admin only — requires X-Admin-Key header)
+      security:
+        - AdminKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSystemSettingsRequest"
+      responses:
+        "200":
+          description: Settings updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -666,3 +692,35 @@ components:
         - minDeposit
         - termsAndConditions
         - privacyPolicy
+
+    UpdateSystemSettingsRequest:
+      type: object
+      properties:
+        usdtWallet:
+          type: string
+        btcWallet:
+          type: string
+        ethWallet:
+          type: string
+        goldWallet:
+          type: string
+        minDeposit:
+          type: number
+        telegramBotToken:
+          type: string
+        adminTelegramId:
+          type: string
+        termsAndConditions:
+          type: string
+        privacyPolicy:
+          type: string
+        supportWhatsapp:
+          type: string
+        supportTelegram:
+          type: string
+
+  securitySchemes:
+    AdminKey:
+      type: apiKey
+      in: header
+      name: X-Admin-Key

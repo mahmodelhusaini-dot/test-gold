@@ -12,12 +12,16 @@ import {
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQuery } from "@tanstack/react-query";
-
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/contexts/AuthContext";
 import { StatCard } from "@/components/StatCard";
-import { useGetProfile, useGetTransactions } from "@workspace/api-client-react";
+import type { Transaction } from "@workspace/api-client-react";
+import {
+  useGetProfile,
+  useGetTransactions,
+  getGetProfileQueryKey,
+  getGetTransactionsQueryKey,
+} from "@workspace/api-client-react";
 
 export default function HomeScreen() {
   const colors = useColors();
@@ -31,11 +35,11 @@ export default function HomeScreen() {
   }, [user, authLoading]);
 
   const { data: profile, isLoading: profileLoading, refetch } = useGetProfile({
-    query: { enabled: !!user },
+    query: { enabled: !!user, queryKey: getGetProfileQueryKey() },
   });
 
   const { data: transactions, isLoading: txLoading } = useGetTransactions({
-    query: { enabled: !!user },
+    query: { enabled: !!user, queryKey: getGetTransactionsQueryKey() },
   });
 
   if (authLoading || profileLoading) {
@@ -195,7 +199,7 @@ export default function HomeScreen() {
             </Text>
           </View>
         ) : (
-          recentTransactions.map((tx) => (
+          recentTransactions.map((tx: Transaction) => (
             <View
               key={tx.id}
               style={[

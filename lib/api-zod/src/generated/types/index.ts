@@ -25,4 +25,5 @@ export * from "./systemSettings";
 export * from "./transaction";
 export * from "./transactionStatus";
 export * from "./transactionType";
+export * from "./updateSystemSettingsRequest";
 export * from "./withdrawalRequest";

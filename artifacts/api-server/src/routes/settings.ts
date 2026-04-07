@@ -17,6 +17,16 @@ const DEFAULT_SETTINGS = {
   supportTelegram: "@goldenstake_support",
 };
 
+function requireAdminKey(req: Parameters<Router>[0], res: Parameters<Router>[1]): boolean {
+  const adminKey = process.env.ADMIN_API_KEY;
+  const provided = req.headers["x-admin-key"];
+  if (!adminKey || provided !== adminKey) {
+    res.status(401).json({ error: "Unauthorized" });
+    return false;
+  }
+  return true;
+}
+
 router.get("/settings", async (req, res) => {
   try {
     const { data, error } = await supabase
@@ -38,13 +48,79 @@ router.get("/settings", async (req, res) => {
       termsAndConditions:
         data.terms_and_conditions || DEFAULT_SETTINGS.termsAndConditions,
       privacyPolicy: data.privacy_policy || DEFAULT_SETTINGS.privacyPolicy,
-      supportWhatsapp: data.support_whatsapp || DEFAULT_SETTINGS.supportWhatsapp,
+      supportWhatsapp:
+        data.support_whatsapp || DEFAULT_SETTINGS.supportWhatsapp,
       supportTelegram:
         data.support_telegram || DEFAULT_SETTINGS.supportTelegram,
     });
   } catch (err) {
     req.log.error({ err }, "Get settings error");
     return res.json(DEFAULT_SETTINGS);
+  }
+});
+
+router.put("/settings", async (req, res) => {
+  if (!requireAdminKey(req, res)) return res;
+
+  const {
+    usdtWallet,
+    btcWallet,
+    ethWallet,
+    goldWallet,
+    minDeposit,
+    telegramBotToken,
+    adminTelegramId,
+    termsAndConditions,
+    privacyPolicy,
+    supportWhatsapp,
+    supportTelegram,
+  } = req.body as {
+    usdtWallet?: string;
+    btcWallet?: string;
+    ethWallet?: string;
+    goldWallet?: string;
+    minDeposit?: number;
+    telegramBotToken?: string;
+    adminTelegramId?: string;
+    termsAndConditions?: string;
+    privacyPolicy?: string;
+    supportWhatsapp?: string;
+    supportTelegram?: string;
+  };
+
+  try {
+    const { data: existing } = await supabase
+      .from("system_settings")
+      .select("id")
+      .limit(1)
+      .single();
+
+    const updatePayload: Record<string, unknown> = {};
+    if (usdtWallet !== undefined) updatePayload.usdt_wallet = usdtWallet;
+    if (btcWallet !== undefined) updatePayload.btc_wallet = btcWallet;
+    if (ethWallet !== undefined) updatePayload.eth_wallet = ethWallet;
+    if (goldWallet !== undefined) updatePayload.gold_wallet = goldWallet;
+    if (minDeposit !== undefined) updatePayload.min_deposit = minDeposit;
+    if (telegramBotToken !== undefined) updatePayload.telegram_bot_token = telegramBotToken;
+    if (adminTelegramId !== undefined) updatePayload.admin_telegram_id = adminTelegramId;
+    if (termsAndConditions !== undefined) updatePayload.terms_and_conditions = termsAndConditions;
+    if (privacyPolicy !== undefined) updatePayload.privacy_policy = privacyPolicy;
+    if (supportWhatsapp !== undefined) updatePayload.support_whatsapp = supportWhatsapp;
+    if (supportTelegram !== undefined) updatePayload.support_telegram = supportTelegram;
+
+    if (existing) {
+      await supabase
+        .from("system_settings")
+        .update(updatePayload)
+        .eq("id", existing.id);
+    } else {
+      await supabase.from("system_settings").insert(updatePayload);
+    }
+
+    return res.json({ success: true });
+  } catch (err) {
+    req.log.error({ err }, "Update settings error");
+    return res.status(500).json({ error: "Internal server error" });
   }
 });
 

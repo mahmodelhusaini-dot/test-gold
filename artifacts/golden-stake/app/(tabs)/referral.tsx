@@ -18,7 +18,11 @@ import * as Haptics from "expo-haptics";
 
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/contexts/AuthContext";
-import { useGetReferralInfo } from "@workspace/api-client-react";
+import type { ReferralMember } from "@workspace/api-client-react";
+import {
+  useGetReferralInfo,
+  getGetReferralInfoQueryKey,
+} from "@workspace/api-client-react";
 
 export default function ReferralScreen() {
   const colors = useColors();
@@ -34,7 +38,7 @@ export default function ReferralScreen() {
     isLoading,
     refetch,
   } = useGetReferralInfo({
-    query: { enabled: !!user },
+    query: { enabled: !!user, queryKey: getGetReferralInfoQueryKey() },
   });
 
   function copyCode() {
@@ -214,7 +218,7 @@ export default function ReferralScreen() {
               الاسم
             </Text>
           </View>
-          {(referralInfo?.team || []).map((member) => (
+          {(referralInfo?.team || []).map((member: ReferralMember) => (
             <View
               key={member.id}
               style={[
