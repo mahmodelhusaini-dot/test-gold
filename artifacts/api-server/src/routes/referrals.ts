@@ -23,43 +23,53 @@ router.get("/referrals", async (req, res) => {
 
     const { data: referrals } = await supabase
       .from("profiles")
-      .select("id, full_name, created_at, total_invested, total_profit")
+      .select("id, full_name, created_at, total_invested")
       .eq("referred_by", userId);
+
+    const now = new Date();
 
     const referralTeam = await Promise.all(
       (referrals || []).map(async (r) => {
-        const { data: activeStakes } = await supabase
-          .from("stakes")
-          .select("id, status, total_return, amount")
+        const { data: stakeTransactions } = await supabase
+          .from("transactions")
+          .select("id, amount, status, created_at, metadata, plan_id, staking_plans(duration_days, apy_rate)")
           .eq("user_id", r.id)
-          .in("status", ["active", "pending"]);
+          .eq("type", "stake")
+          .neq("status", "cancelled")
+          .neq("status", "rejected");
 
-        const { data: completedStakes } = await supabase
-          .from("stakes")
-          .select("id, total_return, amount")
-          .eq("user_id", r.id)
-          .eq("status", "completed");
+        let earnedCommission = 0;
+        let pendingCommission = 0;
 
-        const completedProfit = (completedStakes || []).reduce((sum, s) => {
-          const profit = (s.total_return || 0) - (s.amount || 0);
-          return sum + Math.max(0, profit);
-        }, 0);
+        for (const tx of stakeTransactions || []) {
+          const plan = tx.staking_plans as unknown as { duration_days: number; apy_rate: number } | null;
+          const durationDays = plan?.duration_days ?? (tx.metadata?.duration_days as number) ?? 30;
+          const apyRate = plan?.apy_rate ?? (tx.metadata?.apy_rate as number) ?? 0;
+          const principal = tx.amount;
+          const expectedProfit = (principal * apyRate * durationDays) / (365 * 100);
 
-        const pendingProfit = (activeStakes || []).reduce((sum, s) => {
-          const expectedReturn = s.total_return || 0;
-          const principal = s.amount || 0;
-          return sum + Math.max(0, expectedReturn - principal);
-        }, 0);
+          const startDate = new Date(tx.created_at);
+          const endDate = new Date(startDate);
+          endDate.setDate(endDate.getDate() + durationDays);
 
-        const earnedCommission = completedProfit * 0.1;
-        const pendingCommission = pendingProfit * 0.1;
+          const isApproved = tx.status === "approved";
+          const isCycleComplete = now >= endDate;
+
+          if (isApproved && isCycleComplete) {
+            earnedCommission += expectedProfit * 0.1;
+          } else if (isApproved && !isCycleComplete) {
+            pendingCommission += expectedProfit * 0.1;
+          } else if (tx.status === "pending") {
+            pendingCommission += expectedProfit * 0.1;
+          }
+        }
 
         return {
           id: r.id,
           fullName: r.full_name || "Unknown",
           joinedAt: r.created_at,
           totalInvested: r.total_invested || 0,
-          commission: earnedCommission + pendingCommission,
+          commission: pendingCommission + earnedCommission,
         };
       }),
     );
