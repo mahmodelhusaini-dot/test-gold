@@ -4,10 +4,13 @@
 -- Enable UUID extension
 create extension if not exists "uuid-ossp";
 
+-- If you ran the migration before and have an 'email' column on profiles, run this:
+-- alter table public.profiles drop column if exists email;
+
 -- Profiles table (extends Supabase auth.users)
+-- Note: email is stored in auth.users, not here. Use supabase.auth.admin.getUserById() to get email.
 create table if not exists public.profiles (
   id uuid references auth.users(id) on delete cascade primary key,
-  email text not null,
   full_name text,
   phone text,
   balance decimal(18,2) default 0,

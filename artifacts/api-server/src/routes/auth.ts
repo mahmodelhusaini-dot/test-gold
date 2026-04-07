@@ -71,7 +71,6 @@ router.post("/register", async (req, res) => {
 
     const { error: profileError } = await supabase.from("profiles").upsert({
       id: authData.user.id,
-      email,
       full_name: fullName,
       phone,
       balance: 0,
@@ -152,7 +151,7 @@ router.post("/login", async (req, res) => {
 
     const profile = {
       id: profileData.id,
-      email: profileData.email,
+      email: data.user.email ?? "",
       fullName: profileData.full_name,
       phone: profileData.phone,
       balance: profileData.balance || 0,

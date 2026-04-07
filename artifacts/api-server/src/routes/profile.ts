@@ -15,11 +15,10 @@ router.get("/", async (req, res) => {
   }
 
   try {
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .single();
+    const [{ data, error }, { data: authUserData }] = await Promise.all([
+      supabase.from("profiles").select("*").eq("id", userId).single(),
+      supabase.auth.admin.getUserById(userId),
+    ]);
 
     if (error || !data) {
       return res.status(404).json({ error: "Profile not found" });
@@ -27,7 +26,7 @@ router.get("/", async (req, res) => {
 
     return res.json({
       id: data.id,
-      email: data.email,
+      email: authUserData?.user?.email ?? "",
       fullName: data.full_name,
       phone: data.phone,
       balance: data.balance || 0,
