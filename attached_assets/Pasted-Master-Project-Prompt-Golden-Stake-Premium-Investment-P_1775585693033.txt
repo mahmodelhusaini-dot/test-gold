@@ -1,0 +1,59 @@
+Master Project Prompt: Golden Stake - Premium Investment Platform
+
+1. Database & Connection (Priority)
+Please use these credentials to connect to my existing Supabase project:
+
+URL: https://vwfdywbwkaaqyvdmyhty.supabase.co
+
+Anon Key: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ3ZmR5d2J3a2FhcXl2ZG15aHR5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU1ODM3NDcsImV4cCI6MjA5MTE1OTc0N30._xmqzdXVS7vf0MIJbPMThNDh7I4DfrG1bMAydDpTcJQ
+
+Important Note: I have already created the following tables in the public schema: profiles, staking_plans, transactions, and system_settings. Please connect to them directly and DO NOT attempt to recreate them.
+
+2. Project Goal
+Build a high-end "Crypto & Gold Staking Platform" named Golden Stake with a manual transaction system, viral referral engine, and a robust legal/admin framework. Core Tech Stack: Python (Flask), Supabase (PostgreSQL & Auth), Tailwind CSS, CoinGecko API. Localization: Logic & Code (English), User Interface (Arabic).
+
+3. Architecture & Admin Control
+
+Dynamic Admin Settings: Admin must be able to update via Dashboard: Telegram Bot API Key, Master Wallet Addresses (USDT, BTC, ETH, GOLD), APY Rates, and Minimum Deposit ($50).
+
+Legal Content Manager: Edit Terms & Conditions and Privacy Policy from the dashboard.
+
+User Management: View profiles, edit balances, reset passwords, and delete users.
+
+4. Authentication & Legal Compliance
+
+Registration: Full Name, Email, Phone, Password, and Referral Code.
+
+Mandatory Consent: Checkbox "أوافق على الشروط والأحكام وسياسة الخصوصية" must be checked to register.
+
+Recovery: "Forgot Password?" triggers a pop-up to contact support via WhatsApp/Telegram.
+
+5. Viral Triple-Win Referral Engine
+
+The Referred: +1% Profit Bonus.
+
+The Referrer: 10% of friend’s NET PROFIT (Pending until 30-day cycle completion).
+
+Dashboard: Referral code, "My Team" table, and Arabic WhatsApp share button.
+
+6. Transaction & Staking System
+
+Manual Flows: Deposits/Withdrawals show Admin’s Master Wallet. Status "Pending" until Admin approval.
+
+Staking Tiers: 30, 90, and 180 Days.
+
+Risk Disclaimer: Mandatory pop-up before staking: "تنبيه: العوائد تقديرية وغير مضمونة...".
+
+Flexible Cancellation: Users can "Cancel Stake" anytime; receiving only the Principal.
+
+7. Premium UI/UX (Golden Stake Branding)
+
+Theme: High-End Premium Dark (#121212) with Royal Gold (#D4AF37) accents.
+
+Navigation: Bottom Bar (الرئيسية، الاستثمار، الإحالة، المحفظة). Top Header with Live Price Ticker (BTC, ETH, USDT, GOLD).
+
+8. Notifications & Integration
+
+Telegram Bot Alerts: Admin alerts for New Registrations, Deposits, and Withdrawals.
+
+In-App System: Admin private messages; Users see a notification bell.
