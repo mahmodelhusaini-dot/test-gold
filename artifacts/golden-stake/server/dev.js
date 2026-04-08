@@ -48,12 +48,17 @@ function forwardRequest(req, res) {
     return;
   }
 
+  const headers = { ...req.headers };
+  delete headers["origin"];
+  delete headers["referer"];
+  headers["host"] = `localhost:${METRO_PORT}`;
+
   const options = {
     hostname: "localhost",
     port: METRO_PORT,
     path: req.url,
     method: req.method,
-    headers: { ...req.headers, host: `localhost:${METRO_PORT}` },
+    headers,
   };
 
   const proxy = http.request(options, (proxyRes) => {
