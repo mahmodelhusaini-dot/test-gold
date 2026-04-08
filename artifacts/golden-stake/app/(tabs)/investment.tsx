@@ -314,6 +314,18 @@ export default function InvestmentScreen() {
               onChangeText={setStakeAmount}
               keyboardType="numeric"
             />
+            {(user?.balance ?? 0) > 0 && (
+              <TouchableOpacity
+                style={[styles.useAllBtn, { backgroundColor: colors.surface, borderColor: colors.gold }]}
+                onPress={() => setStakeAmount(String(user?.balance ?? 0))}
+              >
+                <Feather name="zap" size={13} color={colors.gold} />
+                <Text style={[styles.useAllText, { color: colors.gold }]}>
+                  استثمار الرصيد كاملاً —{" "}
+                  <Text style={{ fontFamily: "Inter_700Bold" }}>${user?.balance ?? 0}</Text>
+                </Text>
+              </TouchableOpacity>
+            )}
             {stakeAmount && selectedPlan ? (
               <Text style={[styles.profitEstimate, { color: colors.success }]}>
                 الربح المتوقع: $
@@ -541,5 +553,19 @@ const styles = StyleSheet.create({
   modalButtons: {
     width: "100%",
     gap: 12,
+  },
+  useAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  useAllText: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
   },
 });

@@ -424,6 +424,18 @@ export default function WalletScreen() {
               onChangeText={setWithdrawAmount}
               keyboardType="numeric"
             />
+            {(user?.balance ?? 0) > 0 && (
+              <TouchableOpacity
+                style={[styles.useAllBtn, { backgroundColor: colors.surface, borderColor: colors.gold }]}
+                onPress={() => setWithdrawAmount(String(user?.balance ?? 0))}
+              >
+                <Feather name="zap" size={13} color={colors.gold} />
+                <Text style={[styles.useAllText, { color: colors.gold }]}>
+                  استخدام الرصيد كاملاً —{" "}
+                  <Text style={{ fontFamily: "Inter_700Bold" }}>${user?.balance ?? 0}</Text>
+                </Text>
+              </TouchableOpacity>
+            )}
 
             <GoldInput
               label="عنوان محفظتك"
@@ -588,5 +600,20 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     lineHeight: 20,
     textAlign: "right",
+  },
+  useAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-end",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginTop: -8,
+  },
+  useAllText: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
   },
 });
