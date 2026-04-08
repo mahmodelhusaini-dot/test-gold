@@ -54,10 +54,10 @@ create table if not exists public.staking_plans (
 create table if not exists public.transactions (
   id             uuid          primary key default gen_random_uuid(),
   user_id        uuid          references public.profiles(id) on delete cascade not null,
-  type           text          not null check (type in ('deposit','withdrawal','stake','profit','commission')),
+  type           text          not null check (type in ('deposit','withdrawal','stake','profit','commission','reward')),
   amount         decimal(18,2) not null,
   status         text          not null default 'pending'
-                               check (status in ('pending','approved','rejected','cancelled')),
+                               check (status in ('pending','approved','rejected','cancelled','completed')),
   currency       text          not null default 'USDT',
   tx_hash        text,
   wallet_address text,

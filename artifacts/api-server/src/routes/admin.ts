@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { supabase } from "../lib/supabase";
 import { requireAuth } from "./profile";
+import { distributeMaturedProfits } from "../lib/profitDistributor";
 
 const router = Router();
 
@@ -291,6 +292,25 @@ router.post("/admin/notifications", async (req, res) => {
     return res.json({ success: true });
   } catch (err) {
     req.log.error({ err }, "Admin send notification error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// ── Manual Profit Distribution ────────────────────────────────────────────────
+router.post("/admin/distribute-profits", async (req, res) => {
+  const adminId = await requireAdmin(req.headers.authorization);
+  if (!adminId) return res.status(403).json({ error: "Forbidden" });
+
+  try {
+    const result = await distributeMaturedProfits();
+    return res.json({
+      success: true,
+      processed: result.processed,
+      errors: result.errors,
+      details: result.details,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Admin distribute profits error");
     return res.status(500).json({ error: "Internal server error" });
   }
 });

@@ -128,6 +128,7 @@ export default function InvestmentScreen() {
   }
 
   const activeStakes = (stakes || []).filter((s) => s.status === "active");
+  const completedStakes = (stakes || []).filter((s) => s.status === "completed");
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -148,7 +149,7 @@ export default function InvestmentScreen() {
         >
           <Feather name="trending-up" size={14} color={investTab === "myStakes" ? "#121212" : colors.mutedForeground} />
           <Text style={[styles.toggleText, { color: investTab === "myStakes" ? "#121212" : colors.mutedForeground }]}>
-            استثماراتي ({activeStakes.length})
+            استثماراتي ({activeStakes.length + completedStakes.length})
           </Text>
         </TouchableOpacity>
       </View>
@@ -219,7 +220,7 @@ export default function InvestmentScreen() {
       {investTab === "myStakes" && stakesLoading && (
         <ActivityIndicator color={colors.gold} />
       )}
-      {investTab === "myStakes" && !stakesLoading && activeStakes.length === 0 && (
+      {investTab === "myStakes" && !stakesLoading && activeStakes.length === 0 && completedStakes.length === 0 && (
         <View style={[styles.emptyState, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Feather name="trending-up" size={32} color={colors.mutedForeground} />
           <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
@@ -299,6 +300,54 @@ export default function InvestmentScreen() {
               </View>
             );
           })}
+        </>
+      )}
+
+      {/* Completed Stakes */}
+      {investTab === "myStakes" && !stakesLoading && completedStakes.length > 0 && (
+        <>
+          <Text style={[styles.completedHeader, { color: colors.mutedForeground }]}>
+            الاستثمارات المكتملة ({completedStakes.length})
+          </Text>
+          {completedStakes.map((stake: Stake) => (
+            <View
+              key={stake.id}
+              style={[styles.stakeCard, { backgroundColor: colors.card, borderColor: "#10B981" + "44", opacity: 0.85 }]}
+            >
+              <View style={styles.stakeHeader}>
+                <View style={styles.completedBadge}>
+                  <Feather name="check-circle" size={13} color="#10B981" />
+                  <Text style={styles.completedBadgeText}>مكتمل</Text>
+                </View>
+                <Text style={[styles.stakeName, { color: colors.foreground }]}>
+                  {stake.planName}
+                </Text>
+              </View>
+              <View style={styles.stakeDetails}>
+                <View style={styles.stakeDetailRow}>
+                  <Text style={[styles.stakeDetailValue, { color: colors.gold }]}>
+                    ${stake.amount.toLocaleString("en")}
+                  </Text>
+                  <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>المبلغ</Text>
+                </View>
+                <View style={styles.stakeDetailRow}>
+                  <Text style={[styles.stakeDetailValue, { color: "#10B981" }]}>
+                    +${stake.expectedProfit.toFixed(2)}
+                  </Text>
+                  <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>الربح</Text>
+                </View>
+                <View style={styles.stakeDetailRow}>
+                  <Text style={[styles.stakeDetailValue, { color: colors.foreground }]}>
+                    {stake.durationDays}د
+                  </Text>
+                  <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>المدة</Text>
+                </View>
+              </View>
+              <View style={[styles.progressBar, { backgroundColor: colors.border }]}>
+                <View style={[styles.progressFill, { backgroundColor: "#10B981", width: "100%" }]} />
+              </View>
+            </View>
+          ))}
         </>
       )}
 
@@ -553,6 +602,29 @@ const styles = StyleSheet.create({
     height: "100%",
     borderRadius: 2,
   },
+
+  completedHeader: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    textAlign: "right",
+    marginBottom: 10,
+    marginTop: 4,
+  },
+  completedBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#10B98120",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  completedBadgeText: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+    color: "#10B981",
+  },
+
   overlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.7)",

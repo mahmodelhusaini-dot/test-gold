@@ -94,7 +94,9 @@ router.get("/stakes", async (req, res) => {
       const expectedProfit = (t.amount * apyRate * durationDays) / (365 * 100);
 
       let status: string;
-      if (t.status === "cancelled") {
+      if (t.status === "completed") {
+        status = "completed";
+      } else if (t.status === "cancelled") {
         status = "cancelled";
       } else if (t.status === "approved") {
         status = "active";

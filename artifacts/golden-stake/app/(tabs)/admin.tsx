@@ -60,6 +60,7 @@ function StatusBadge({ status }: { status: string }) {
     active:    { label: "نشط",     color: "#10B981" },
     rejected:  { label: "مرفوض",   color: "#EF4444" },
     cancelled: { label: "ملغي",    color: colors.mutedForeground },
+    completed: { label: "مكتمل ✓", color: colors.gold },
   };
   const { label, color } = map[status] ?? { label: status, color: colors.mutedForeground };
   return (
@@ -71,7 +72,8 @@ function StatusBadge({ status }: { status: string }) {
 
 function TypeLabel({ type }: { type: string }) {
   const map: Record<string, string> = {
-    deposit: "إيداع", withdrawal: "سحب", stake: "استثمار", profit: "أرباح", commission: "عمولة",
+    deposit: "إيداع", withdrawal: "سحب", stake: "استثمار",
+    profit: "أرباح", commission: "عمولة", reward: "ربح استثمار",
   };
   return <>{map[type] ?? type}</>;
 }
@@ -103,12 +105,13 @@ export default function AdminScreen() {
   const [editProfit, setEditProfit] = useState("");
   const [settingsForm, setSettingsForm] = useState<Partial<AdminSettings>>({});
   const [savingSettings, setSavingSettings] = useState(false);
-  const [stakeFilter, setStakeFilter] = useState<"all" | "pending" | "approved" | "cancelled">("all");
+  const [stakeFilter, setStakeFilter] = useState<"all" | "pending" | "approved" | "cancelled" | "completed">("all");
   const [notifUserId, setNotifUserId] = useState("");
   const [notifTitle, setNotifTitle] = useState("");
   const [notifMessage, setNotifMessage] = useState("");
   const [notifType, setNotifType] = useState<"info" | "success" | "warning" | "error">("info");
   const [sendingNotif, setSendingNotif] = useState(false);
+  const [distributingProfits, setDistributingProfits] = useState(false);
 
   const base = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
@@ -260,6 +263,27 @@ export default function AdminScreen() {
     }
   }
 
+  async function handleDistributeProfits() {
+    setDistributingProfits(true);
+    try {
+      const r = await fetch(`${base}/api/admin/distribute-profits`, {
+        method: "POST",
+        headers: authHeaders(),
+      });
+      const data = await r.json() as { processed?: number; errors?: number };
+      if (!r.ok) throw new Error("فشل التوزيع");
+      const msg = data.processed === 0
+        ? "لا توجد استثمارات منتهية الصلاحية الآن"
+        : `تم توزيع ${data.processed} استثمار بنجاح${data.errors ? ` (${data.errors} خطأ)` : ""}`;
+      Alert.alert("توزيع الأرباح", msg);
+      await Promise.all([refetchTx(), refetchUsers(), refetchStakes()]);
+    } catch (err) {
+      Alert.alert("خطأ", err instanceof Error ? err.message : "فشل التوزيع");
+    } finally {
+      setDistributingProfits(false);
+    }
+  }
+
   async function onRefresh() {
     setRefreshing(true);
     await Promise.all([refetchTx(), refetchUsers(), refetchStakes()]);
@@ -317,6 +341,21 @@ export default function AdminScreen() {
                 </View>
               ))}
             </View>
+
+            {/* Distribute Profits Button */}
+            <TouchableOpacity
+              style={[styles.distributeBtn, { backgroundColor: colors.gold + "1A", borderColor: colors.gold }]}
+              onPress={handleDistributeProfits}
+              disabled={distributingProfits}
+            >
+              {distributingProfits
+                ? <ActivityIndicator size="small" color={colors.gold} />
+                : <Feather name="gift" size={18} color={colors.gold} />
+              }
+              <Text style={[styles.distributeBtnText, { color: colors.gold }]}>
+                {distributingProfits ? "جارٍ توزيع الأرباح..." : "توزيع أرباح الاستثمارات المنتهية"}
+              </Text>
+            </TouchableOpacity>
 
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الطلبات المعلقة ({pending.length})</Text>
             {pending.length === 0 ? (
@@ -423,14 +462,14 @@ export default function AdminScreen() {
         {section === "stakes" && (
           <>
             <View style={styles.filterRow}>
-              {(["all", "pending", "approved", "cancelled"] as const).map((f) => (
+              {(["all", "pending", "approved", "completed", "cancelled"] as const).map((f) => (
                 <TouchableOpacity
                   key={f}
                   style={[styles.filterBtn, stakeFilter === f && { backgroundColor: colors.gold + "33", borderColor: colors.gold }]}
                   onPress={() => setStakeFilter(f)}
                 >
                   <Text style={[styles.filterBtnText, { color: stakeFilter === f ? colors.gold : colors.mutedForeground }]}>
-                    {{ all: "الكل", pending: "معلق", approved: "نشط", cancelled: "ملغي" }[f]}
+                    {{ all: "الكل", pending: "معلق", approved: "نشط", completed: "مكتمل", cancelled: "ملغي" }[f]}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -918,4 +957,20 @@ const styles = StyleSheet.create({
   },
   typeBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   messageInput: { minHeight: 100, paddingTop: 12 },
+
+  distributeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    marginBottom: 20,
+  },
+  distributeBtnText: {
+    fontSize: 15,
+    fontFamily: "Inter_700Bold",
+  },
 });
