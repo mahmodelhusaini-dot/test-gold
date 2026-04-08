@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -38,10 +39,13 @@ export default function WalletScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<"history" | "deposit" | "withdraw">("history");
+  const [showDeposit, setShowDeposit] = useState(false);
+  const [showWithdraw, setShowWithdraw] = useState(false);
+
   const [selectedCurrency, setSelectedCurrency] = useState("USDT");
   const [depositAmount, setDepositAmount] = useState("");
   const [txHash, setTxHash] = useState("");
+
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawWallet, setWithdrawWallet] = useState("");
   const [withdrawCurrency, setWithdrawCurrency] = useState("USDT");
@@ -74,7 +78,9 @@ export default function WalletScreen() {
 
   function copyAddress(address: string) {
     Clipboard.setString(address);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (Platform.OS !== "web") {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
     Alert.alert("تم النسخ", "تم نسخ العنوان بنجاح");
   }
 
@@ -94,7 +100,7 @@ export default function WalletScreen() {
       });
       setDepositAmount("");
       setTxHash("");
-      setActiveTab("history");
+      setShowDeposit(false);
       refetch();
       Alert.alert("تم الإرسال", "تم إرسال طلب الإيداع وهو قيد المراجعة");
     } catch (err: unknown) {
@@ -123,7 +129,7 @@ export default function WalletScreen() {
       });
       setWithdrawAmount("");
       setWithdrawWallet("");
-      setActiveTab("history");
+      setShowWithdraw(false);
       refetch();
       Alert.alert("تم الإرسال", "تم إرسال طلب السحب وهو قيد المراجعة");
     } catch (err: unknown) {
@@ -132,15 +138,15 @@ export default function WalletScreen() {
     }
   }
 
-  const walletAddress = getWalletAddress(selectedCurrency);
-
   const balance = user?.balance ?? 0;
   const inStake = user?.totalInvested ?? 0;
   const totalNet = balance + inStake;
+  const walletAddress = getWalletAddress(selectedCurrency);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Balance Breakdown Card */}
+
+      {/* ─── Balance Card ─── */}
       <View style={[styles.balanceCard, { backgroundColor: colors.card, borderColor: colors.gold }]}>
         <View style={styles.balanceMain}>
           <Text style={[styles.balanceTotalValue, { color: colors.gold }]}>
@@ -168,118 +174,84 @@ export default function WalletScreen() {
         </View>
       </View>
 
-      <View style={[styles.tabs, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        {(["history", "deposit", "withdraw"] as const).map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={[
-              styles.tab,
-              activeTab === tab && {
-                backgroundColor: colors.gold,
-              },
-            ]}
-            onPress={() => setActiveTab(tab)}
-            testID={`wallet-tab-${tab}`}
-          >
-            <Text
-              style={[
-                styles.tabText,
-                { color: activeTab === tab ? "#121212" : colors.mutedForeground },
-              ]}
-            >
-              {tab === "history" ? "السجل" : tab === "deposit" ? "إيداع" : "سحب"}
-            </Text>
-          </TouchableOpacity>
-        ))}
+      {/* ─── Action Buttons ─── */}
+      <View style={styles.actionRow}>
+        <TouchableOpacity
+          style={[styles.actionBtn, { backgroundColor: colors.gold }]}
+          onPress={() => setShowDeposit(true)}
+        >
+          <Feather name="arrow-down-circle" size={18} color="#121212" />
+          <Text style={styles.actionBtnText}>إيداع</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.actionBtn, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}
+          onPress={() => setShowWithdraw(true)}
+        >
+          <Feather name="arrow-up-circle" size={18} color={colors.foreground} />
+          <Text style={[styles.actionBtnText, { color: colors.foreground }]}>سحب</Text>
+        </TouchableOpacity>
       </View>
 
+      {/* ─── History List ─── */}
+      <Text style={[styles.historyTitle, { color: colors.foreground }]}>سجل المعاملات</Text>
+
       <ScrollView
+        style={{ flex: 1 }}
         contentContainerStyle={[
           styles.content,
-          {
-            paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 90,
-          },
+          { paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 90 },
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          activeTab === "history" ? (
-            <RefreshControl
-              refreshing={isLoading}
-              onRefresh={refetch}
-              tintColor={colors.gold}
-            />
-          ) : undefined
+          <RefreshControl refreshing={isLoading} onRefresh={refetch} tintColor={colors.gold} />
         }
-        keyboardShouldPersistTaps="handled"
       >
-        {activeTab === "history" ? (
-          isLoading ? (
-            <ActivityIndicator color={colors.gold} size="large" />
-          ) : (transactions || []).length === 0 ? (
-            <View style={[styles.emptyState, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <Feather name="inbox" size={36} color={colors.mutedForeground} />
-              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                لا توجد معاملات
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.txList}>
-              {(transactions || []).map((tx: Transaction) => (
+        {isLoading ? (
+          <ActivityIndicator color={colors.gold} size="large" style={{ marginTop: 32 }} />
+        ) : (transactions || []).length === 0 ? (
+          <View style={[styles.emptyState, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Feather name="inbox" size={36} color={colors.mutedForeground} />
+            <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+              لا توجد معاملات
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.txList}>
+            {(transactions || []).map((tx: Transaction) => {
+              const isWithdraw = tx.type === "withdrawal";
+              const isStake = tx.type === "stake";
+              const iconName = isWithdraw ? "arrow-up" : isStake ? "trending-up" : "arrow-down";
+              const iconBg = isWithdraw
+                ? "rgba(255,77,77,0.15)"
+                : isStake
+                ? "rgba(212,175,55,0.15)"
+                : "rgba(34,197,94,0.15)";
+              const iconColor = isWithdraw
+                ? colors.destructive
+                : isStake
+                ? colors.gold
+                : colors.success;
+              const amountColor = isWithdraw ? colors.destructive : isStake ? colors.gold : colors.success;
+              const amountPrefix = isWithdraw ? "-" : "+";
+              return (
                 <View
                   key={tx.id}
-                  style={[
-                    styles.txItem,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
+                  style={[styles.txItem, { backgroundColor: colors.card, borderColor: colors.border }]}
                 >
-                  <View style={styles.txLeft}>
-                    <View
-                      style={[
-                        styles.txIcon,
-                        {
-                          backgroundColor:
-                            tx.type === "withdrawal"
-                              ? "rgba(255,77,77,0.15)"
-                              : "rgba(34,197,94,0.15)",
-                        },
-                      ]}
-                    >
-                      <Feather
-                        name={tx.type === "withdrawal" ? "arrow-up" : "arrow-down"}
-                        size={18}
-                        color={
-                          tx.type === "withdrawal"
-                            ? colors.destructive
-                            : colors.success
-                        }
-                      />
-                    </View>
+                  <View style={[styles.txIcon, { backgroundColor: iconBg }]}>
+                    <Feather name={iconName} size={18} color={iconColor} />
                   </View>
                   <View style={styles.txMiddle}>
                     <Text style={[styles.txType, { color: colors.foreground }]}>
-                      {tx.type === "deposit"
-                        ? "إيداع"
-                        : tx.type === "withdrawal"
-                          ? "سحب"
-                          : "مكافأة"}
+                      {tx.type === "deposit" ? "إيداع" : tx.type === "withdrawal" ? "سحب" : tx.type === "stake" ? "استثمار" : "مكافأة"}
                     </Text>
                     <Text style={[styles.txDate, { color: colors.mutedForeground }]}>
                       {new Date(tx.createdAt).toLocaleDateString("ar")}
                     </Text>
                   </View>
                   <View style={styles.txRight}>
-                    <Text
-                      style={[
-                        styles.txAmount,
-                        {
-                          color:
-                            tx.type === "withdrawal"
-                              ? colors.destructive
-                              : colors.success,
-                        },
-                      ]}
-                    >
-                      {tx.type === "withdrawal" ? "-" : "+"}${tx.amount}
+                    <Text style={[styles.txAmount, { color: amountColor }]}>
+                      {amountPrefix}${tx.amount}
                     </Text>
                     <View
                       style={[
@@ -289,8 +261,8 @@ export default function WalletScreen() {
                             tx.status === "approved"
                               ? "rgba(34,197,94,0.15)"
                               : tx.status === "rejected"
-                                ? "rgba(255,77,77,0.15)"
-                                : "rgba(245,158,11,0.15)",
+                              ? "rgba(255,77,77,0.15)"
+                              : "rgba(245,158,11,0.15)",
                         },
                       ]}
                     >
@@ -302,28 +274,49 @@ export default function WalletScreen() {
                               tx.status === "approved"
                                 ? colors.success
                                 : tx.status === "rejected"
-                                  ? colors.destructive
-                                  : colors.warning,
+                                ? colors.destructive
+                                : colors.warning,
                           },
                         ]}
                       >
-                        {tx.status === "approved"
-                          ? "مكتمل"
-                          : tx.status === "rejected"
-                            ? "مرفوض"
-                            : "انتظار"}
+                        {tx.status === "approved" ? "مكتمل" : tx.status === "rejected" ? "مرفوض" : "انتظار"}
                       </Text>
                     </View>
                   </View>
                 </View>
-              ))}
-            </View>
-          )
-        ) : activeTab === "deposit" ? (
-          <View style={styles.form}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              اختر العملة
-            </Text>
+              );
+            })}
+          </View>
+        )}
+      </ScrollView>
+
+      {/* ═══════════════════════════════════════
+          DEPOSIT FULL-SCREEN MODAL
+      ═══════════════════════════════════════ */}
+      <Modal
+        visible={showDeposit}
+        animationType="slide"
+        onRequestClose={() => setShowDeposit(false)}
+        statusBarTranslucent
+      >
+        <View style={[styles.modalScreen, { backgroundColor: colors.background }]}>
+          {/* Header */}
+          <View style={[styles.modalHeader, { borderBottomColor: colors.border, paddingTop: insets.top + 12 }]}>
+            <TouchableOpacity onPress={() => setShowDeposit(false)} style={styles.closeBtn}>
+              <Feather name="x" size={22} color={colors.foreground} />
+            </TouchableOpacity>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>إيداع</Text>
+            <View style={{ width: 40 }} />
+          </View>
+
+          {/* Scrollable form */}
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={[styles.modalContent, { paddingBottom: insets.bottom + 32 }]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={[styles.formLabel, { color: colors.foreground }]}>اختر العملة</Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -335,37 +328,20 @@ export default function WalletScreen() {
                   style={[
                     styles.currencyBtn,
                     {
-                      backgroundColor:
-                        selectedCurrency === c
-                          ? colors.gold
-                          : colors.surface,
-                      borderColor:
-                        selectedCurrency === c ? colors.gold : colors.border,
+                      backgroundColor: selectedCurrency === c ? colors.gold : colors.surface,
+                      borderColor: selectedCurrency === c ? colors.gold : colors.border,
                     },
                   ]}
                   onPress={() => setSelectedCurrency(c)}
                 >
-                  <Text
-                    style={[
-                      styles.currencyText,
-                      {
-                        color:
-                          selectedCurrency === c ? "#121212" : colors.foreground,
-                      },
-                    ]}
-                  >
+                  <Text style={[styles.currencyText, { color: selectedCurrency === c ? "#121212" : colors.foreground }]}>
                     {c}
                   </Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
 
-            <View
-              style={[
-                styles.walletBox,
-                { backgroundColor: colors.surface, borderColor: colors.gold },
-              ]}
-            >
+            <View style={[styles.walletBox, { backgroundColor: colors.surface, borderColor: colors.gold }]}>
               <Text style={[styles.walletLabel, { color: colors.mutedForeground }]}>
                 عنوان المحفظة ({selectedCurrency})
               </Text>
@@ -404,17 +380,38 @@ export default function WalletScreen() {
               </Text>
             </View>
 
-            <GoldButton
-              title="إرسال طلب الإيداع"
-              onPress={handleDeposit}
-              loading={depositing}
-            />
+            <GoldButton title="إرسال طلب الإيداع" onPress={handleDeposit} loading={depositing} />
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* ═══════════════════════════════════════
+          WITHDRAW FULL-SCREEN MODAL
+      ═══════════════════════════════════════ */}
+      <Modal
+        visible={showWithdraw}
+        animationType="slide"
+        onRequestClose={() => setShowWithdraw(false)}
+        statusBarTranslucent
+      >
+        <View style={[styles.modalScreen, { backgroundColor: colors.background }]}>
+          {/* Header */}
+          <View style={[styles.modalHeader, { borderBottomColor: colors.border, paddingTop: insets.top + 12 }]}>
+            <TouchableOpacity onPress={() => setShowWithdraw(false)} style={styles.closeBtn}>
+              <Feather name="x" size={22} color={colors.foreground} />
+            </TouchableOpacity>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>سحب</Text>
+            <View style={{ width: 40 }} />
           </View>
-        ) : (
-          <View style={styles.form}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              اختر العملة
-            </Text>
+
+          {/* Scrollable form */}
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={[styles.modalContent, { paddingBottom: insets.bottom + 32 }]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={[styles.formLabel, { color: colors.foreground }]}>اختر العملة</Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -426,23 +423,13 @@ export default function WalletScreen() {
                   style={[
                     styles.currencyBtn,
                     {
-                      backgroundColor:
-                        withdrawCurrency === c ? colors.gold : colors.surface,
-                      borderColor:
-                        withdrawCurrency === c ? colors.gold : colors.border,
+                      backgroundColor: withdrawCurrency === c ? colors.gold : colors.surface,
+                      borderColor: withdrawCurrency === c ? colors.gold : colors.border,
                     },
                   ]}
                   onPress={() => setWithdrawCurrency(c)}
                 >
-                  <Text
-                    style={[
-                      styles.currencyText,
-                      {
-                        color:
-                          withdrawCurrency === c ? "#121212" : colors.foreground,
-                      },
-                    ]}
-                  >
+                  <Text style={[styles.currencyText, { color: withdrawCurrency === c ? "#121212" : colors.foreground }]}>
                     {c}
                   </Text>
                 </TouchableOpacity>
@@ -456,6 +443,7 @@ export default function WalletScreen() {
               onChangeText={setWithdrawAmount}
               keyboardType="numeric"
             />
+
             {(user?.balance ?? 0) > 0 && (
               <TouchableOpacity
                 style={[styles.useAllBtn, { backgroundColor: colors.surface, borderColor: colors.gold }]}
@@ -484,20 +472,19 @@ export default function WalletScreen() {
               </Text>
             </View>
 
-            <GoldButton
-              title="إرسال طلب السحب"
-              onPress={handleWithdraw}
-              loading={withdrawing}
-            />
-          </View>
-        )}
-      </ScrollView>
+            <GoldButton title="إرسال طلب السحب" onPress={handleWithdraw} loading={withdrawing} />
+          </ScrollView>
+        </View>
+      </Modal>
+
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+
+  /* Balance card */
   balanceCard: {
     margin: 16,
     marginBottom: 0,
@@ -532,45 +519,60 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
   },
   balanceVDivider: { width: 1, height: 36 },
-  tabs: {
+
+  /* Action buttons */
+  actionRow: {
     flexDirection: "row",
-    margin: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    overflow: "hidden",
+    marginHorizontal: 16,
+    marginTop: 16,
+    gap: 12,
   },
-  tab: {
+  actionBtn: {
     flex: 1,
-    paddingVertical: 12,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 14,
   },
-  tabText: {
+  actionBtnText: {
+    fontSize: 15,
+    fontFamily: "Inter_700Bold",
+    color: "#121212",
+  },
+
+  /* History section */
+  historyTitle: {
     fontSize: 14,
     fontFamily: "Inter_600SemiBold",
+    marginHorizontal: 16,
+    marginTop: 20,
+    marginBottom: 4,
+    textAlign: "right",
   },
-  content: { padding: 16, gap: 16 },
+  content: { padding: 16, gap: 12 },
   emptyState: {
     borderRadius: 16,
     borderWidth: 1,
     padding: 40,
     alignItems: "center",
     gap: 12,
-    marginTop: 20,
+    marginTop: 8,
   },
   emptyText: {
     fontSize: 14,
     fontFamily: "Inter_400Regular",
   },
-  txList: { gap: 12 },
+  txList: { gap: 10 },
   txItem: {
     flexDirection: "row",
     alignItems: "center",
     borderRadius: 12,
     borderWidth: 1,
-    padding: 16,
+    padding: 14,
     gap: 12,
   },
-  txLeft: {},
   txIcon: {
     width: 40,
     height: 40,
@@ -580,7 +582,7 @@ const styles = StyleSheet.create({
   },
   txMiddle: { flex: 1, alignItems: "flex-end" },
   txType: {
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: "Inter_600SemiBold",
   },
   txDate: {
@@ -590,7 +592,7 @@ const styles = StyleSheet.create({
   },
   txRight: { alignItems: "flex-start", gap: 4 },
   txAmount: {
-    fontSize: 16,
+    fontSize: 15,
     fontFamily: "Inter_700Bold",
   },
   statusBadge: {
@@ -602,12 +604,41 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: "Inter_500Medium",
   },
-  form: { gap: 16 },
-  sectionTitle: {
-    fontSize: 16,
+
+  /* Full-screen modals */
+  modalScreen: {
+    flex: 1,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  closeBtn: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalTitle: {
+    fontSize: 18,
     fontFamily: "Inter_700Bold",
+    textAlign: "center",
+  },
+  modalContent: {
+    padding: 20,
+    gap: 16,
+  },
+  formLabel: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
     textAlign: "right",
   },
+
+  /* Form elements */
   currencyRow: {
     flexDirection: "row",
     gap: 10,
