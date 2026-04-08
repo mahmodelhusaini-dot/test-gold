@@ -149,15 +149,36 @@ router.post("/register", async (req, res) => {
 });
 
 router.post("/login", async (req, res) => {
-  const { email, password } = req.body as { email: string; password: string };
+  const { email, phone, password } = req.body as { email?: string; phone?: string; password: string };
 
-  if (!email || !password) {
-    return res.status(400).json({ error: "Email and password required" });
+  if ((!email && !phone) || !password) {
+    return res.status(400).json({ error: "Phone/email and password required" });
   }
 
   try {
+    let resolvedEmail = email?.trim();
+
+    // If phone-based login: look up the email from auth.users via profiles
+    if (!resolvedEmail && phone) {
+      const { data: profileData } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("phone", phone.trim())
+        .single();
+
+      if (!profileData) {
+        return res.status(401).json({ error: "رقم الهاتف أو كلمة المرور غير صحيحة" });
+      }
+
+      const { data: adminUser, error: adminError } = await supabase.auth.admin.getUserById(profileData.id);
+      if (adminError || !adminUser?.user?.email) {
+        return res.status(401).json({ error: "رقم الهاتف أو كلمة المرور غير صحيحة" });
+      }
+      resolvedEmail = adminUser.user.email;
+    }
+
     const { data, error } = await supabaseAuth.auth.signInWithPassword({
-      email,
+      email: resolvedEmail!,
       password,
     });
 

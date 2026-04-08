@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   Alert,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -66,26 +67,30 @@ export default function SettingsScreen() {
   });
 
   async function handleLogout() {
-    Alert.alert(
-      "تسجيل الخروج",
-      "هل أنت متأكد أنك تريد تسجيل الخروج؟",
-      [
-        { text: "إلغاء", style: "cancel" },
-        {
-          text: "تسجيل الخروج",
-          style: "destructive",
-          onPress: async () => {
-            setLoggingOut(true);
-            try {
-              await logout();
-              router.replace("/auth/login");
-            } finally {
-              setLoggingOut(false);
-            }
-          },
-        },
-      ],
-    );
+    const doLogout = async () => {
+      setLoggingOut(true);
+      try {
+        await logout();
+        router.replace("/auth/login");
+      } finally {
+        setLoggingOut(false);
+      }
+    };
+
+    if (Platform.OS === "web") {
+      if (window.confirm("هل أنت متأكد أنك تريد تسجيل الخروج؟")) {
+        await doLogout();
+      }
+    } else {
+      Alert.alert(
+        "تسجيل الخروج",
+        "هل أنت متأكد أنك تريد تسجيل الخروج؟",
+        [
+          { text: "إلغاء", style: "cancel" },
+          { text: "تسجيل الخروج", style: "destructive", onPress: doLogout },
+        ],
+      );
+    }
   }
 
   async function handleShowTerms() {

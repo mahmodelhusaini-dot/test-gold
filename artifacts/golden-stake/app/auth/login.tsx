@@ -23,18 +23,15 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { login } = useAuth();
 
-  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>(
-    {},
-  );
+  const [errors, setErrors] = useState<{ phone?: string; password?: string }>({});
 
   function validate(): boolean {
     const newErrors: typeof errors = {};
-    if (!email.trim()) newErrors.email = "البريد الإلكتروني مطلوب";
-    else if (!/\S+@\S+\.\S+/.test(email)) newErrors.email = "بريد إلكتروني غير صالح";
+    if (!phone.trim()) newErrors.phone = "رقم الهاتف مطلوب";
     if (!password) newErrors.password = "كلمة المرور مطلوبة";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -47,11 +44,15 @@ export default function LoginScreen() {
       const response = await fetch(`https://${process.env.EXPO_PUBLIC_DOMAIN}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ phone: phone.trim(), password }),
       });
       const data = await response.json() as { token?: string; user?: Parameters<typeof login>[1]; error?: string };
       if (!response.ok) {
-        Alert.alert("خطأ", data.error || "فشل تسجيل الدخول");
+        if (Platform.OS === "web") {
+          window.alert(data.error || "فشل تسجيل الدخول");
+        } else {
+          Alert.alert("خطأ", data.error || "فشل تسجيل الدخول");
+        }
         return;
       }
       if (data.token && data.user) {
@@ -59,16 +60,18 @@ export default function LoginScreen() {
         router.replace("/(tabs)");
       }
     } catch {
-      Alert.alert("خطأ", "فشل الاتصال بالخادم");
+      if (Platform.OS === "web") {
+        window.alert("فشل الاتصال بالخادم");
+      } else {
+        Alert.alert("خطأ", "فشل الاتصال بالخادم");
+      }
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: colors.background }]}
-    >
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{ flex: 1 }}
@@ -77,8 +80,7 @@ export default function LoginScreen() {
           contentContainerStyle={[
             styles.scroll,
             {
-              paddingTop:
-                Platform.OS === "web" ? 80 : insets.top + 20,
+              paddingTop: Platform.OS === "web" ? 80 : insets.top + 20,
               paddingBottom: insets.bottom + 40,
             },
           ]}
@@ -99,15 +101,15 @@ export default function LoginScreen() {
 
           <View style={styles.form}>
             <GoldInput
-              label="البريد الإلكتروني"
-              placeholder="example@email.com"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
+              label="رقم الهاتف"
+              placeholder="+966XXXXXXXXX"
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
               autoCapitalize="none"
-              error={errors.email}
+              error={errors.phone}
               leftIcon={
-                <Feather name="mail" size={18} color={colors.mutedForeground} />
+                <Feather name="phone" size={18} color={colors.mutedForeground} />
               }
             />
 
@@ -122,9 +124,7 @@ export default function LoginScreen() {
                 <Feather name="lock" size={18} color={colors.mutedForeground} />
               }
               rightIcon={
-                <TouchableOpacity
-                  onPress={() => setShowPassword(!showPassword)}
-                >
+                <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
                   <Feather
                     name={showPassword ? "eye-off" : "eye"}
                     size={18}
