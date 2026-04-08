@@ -505,8 +505,61 @@ function updateManifests(manifests, timestamp, baseUrl, assetsByHash) {
   console.log("Manifests updated");
 }
 
+async function buildWebExport(domain, expoPublicReplId) {
+  console.log("Building web export (expo export --platform web)...");
+
+  const webOutDir = path.join(projectRoot, "static-build", "web");
+  if (fs.existsSync(webOutDir)) {
+    fs.rmSync(webOutDir, { recursive: true });
+  }
+
+  return new Promise((resolve, reject) => {
+    const env = {
+      ...process.env,
+      EXPO_PUBLIC_DOMAIN: domain,
+      EXPO_PUBLIC_REPL_ID: expoPublicReplId || "",
+    };
+
+    const proc = spawn(
+      "pnpm",
+      [
+        "exec",
+        "expo",
+        "export",
+        "--platform",
+        "web",
+        "--output-dir",
+        path.join("static-build", "web"),
+      ],
+      { stdio: ["ignore", "pipe", "pipe"], cwd: projectRoot, env },
+    );
+
+    if (proc.stdout) {
+      proc.stdout.on("data", (d) => {
+        const line = d.toString().trim();
+        if (line) console.log(`[web-export] ${line}`);
+      });
+    }
+    if (proc.stderr) {
+      proc.stderr.on("data", (d) => {
+        const line = d.toString().trim();
+        if (line) console.error(`[web-export] ${line}`);
+      });
+    }
+
+    proc.on("close", (code) => {
+      if (code === 0) {
+        console.log("Web export complete");
+        resolve();
+      } else {
+        reject(new Error(`expo export --platform web failed with exit code ${code}`));
+      }
+    });
+  });
+}
+
 async function main() {
-  console.log("Building static Expo Go deployment...");
+  console.log("Building static Expo Go + Web deployment...");
 
   setupSignalHandlers();
 
@@ -553,14 +606,17 @@ async function main() {
     updateBundleUrls(timestamp, baseUrl);
   }
 
-  console.log("Updating manifests and creating landing page...");
+  console.log("Updating manifests...");
   updateManifests(manifests, timestamp, baseUrl, assetsByHash);
-
-  console.log("Build complete! Deploy to:", baseUrl);
 
   if (metroProcess) {
     metroProcess.kill();
+    metroProcess = null;
   }
+
+  await buildWebExport(domain, expoPublicReplId);
+
+  console.log("Build complete! Deploy to:", baseUrl);
   process.exit(0);
 }
 

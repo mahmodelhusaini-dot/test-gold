@@ -20,7 +20,9 @@
       "backgroundColor": "#121212"
     },
     "web": {
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./assets/images/icon.png",
+      "bundler": "metro",
+      "output": "static"
     },
     "plugins": [
       [
