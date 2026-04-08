@@ -32,7 +32,7 @@ import {
 export default function InvestmentScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
 
   const [investTab, setInvestTab] = useState<"plans" | "myStakes">("plans");
   const [selectedPlan, setSelectedPlan] = useState<StakingPlan | null>(null);
@@ -90,8 +90,16 @@ export default function InvestmentScreen() {
       setShowStakeModal(false);
       setSelectedPlan(null);
       setStakeAmount("");
+      if (user) {
+        updateUser({
+          ...user,
+          balance: (user.balance || 0) - amount,
+          totalInvested: (user.totalInvested || 0) + amount,
+        });
+      }
       refetchStakes();
-      Alert.alert("نجاح", "تم إنشاء الاستثمار بنجاح");
+      setInvestTab("myStakes");
+      Alert.alert("تم الاستثمار", `تم تفعيل استثمارك في خطة ${selectedPlan.name} فوراً ✓`);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "فشل إنشاء الاستثمار";
       Alert.alert("خطأ", message);
@@ -100,12 +108,20 @@ export default function InvestmentScreen() {
 
   async function handleCancelStake() {
     if (!cancelStakeId) return;
+    const stakeToCancel = activeStakes.find((s) => s.id === cancelStakeId);
     try {
       await cancelStake({ id: cancelStakeId });
       setShowCancelModal(false);
       setCancelStakeId(null);
+      if (user && stakeToCancel) {
+        updateUser({
+          ...user,
+          balance: (user.balance || 0) + stakeToCancel.amount,
+          totalInvested: Math.max(0, (user.totalInvested || 0) - stakeToCancel.amount),
+        });
+      }
       refetchStakes();
-      Alert.alert("تم الإلغاء", "تم إلغاء الاستثمار وإعادة رأس المال");
+      Alert.alert("تم الإلغاء", "تم إلغاء الاستثمار وإعادة رأس المال إلى رصيدك");
     } catch {
       Alert.alert("خطأ", "فشل إلغاء الاستثمار");
     }

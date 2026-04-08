@@ -185,7 +185,7 @@ router.post("/stakes", async (req, res) => {
         user_id: userId,
         type: "stake",
         amount,
-        status: "pending",
+        status: "approved",
         currency: "USDT",
         plan_id: planId,
         metadata: {
@@ -200,6 +200,23 @@ router.post("/stakes", async (req, res) => {
     if (txError || !transaction) {
       req.log.error({ err: txError }, "Create stake transaction error");
       return res.status(500).json({ error: "Failed to create stake" });
+    }
+
+    const newBalance = (profile.balance || 0) - amount;
+    const newInvested = (profile.total_invested || 0) + amount;
+
+    const { error: balanceError } = await supabase
+      .from("profiles")
+      .update({
+        balance: newBalance,
+        total_invested: newInvested,
+      })
+      .eq("id", userId);
+
+    if (balanceError) {
+      req.log.error({ err: balanceError }, "Failed to update balance after stake");
+      await supabase.from("transactions").update({ status: "rejected" }).eq("id", transaction.id);
+      return res.status(500).json({ error: "Failed to update balance" });
     }
 
     const startDate = new Date(transaction.created_at);
@@ -217,7 +234,7 @@ router.post("/stakes", async (req, res) => {
       expectedProfit,
       apyRate: plan.apy_rate,
       durationDays: plan.duration_days,
-      status: "pending",
+      status: "active",
       startDate: startDate.toISOString(),
       endDate: endDate.toISOString(),
       createdAt: transaction.created_at,
