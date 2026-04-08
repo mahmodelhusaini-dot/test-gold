@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   Alert,
   Linking,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -61,8 +62,9 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [textModal, setTextModal] = useState<{ title: string; content: string } | null>(null);
 
-  const { data: settings } = useGetSystemSettings({
+  const { data: settings, isLoading: settingsLoading } = useGetSystemSettings({
     query: { queryKey: getGetSystemSettingsQueryKey() },
   });
 
@@ -93,16 +95,30 @@ export default function SettingsScreen() {
     }
   }
 
-  async function handleShowTerms() {
-    if (settings?.termsAndConditions) {
-      Alert.alert("الشروط والأحكام", settings.termsAndConditions);
+  function handleShowTerms() {
+    const content = settings?.termsAndConditions;
+    if (settingsLoading) {
+      Alert.alert("", "جارٍ التحميل...");
+      return;
     }
+    if (!content) {
+      Alert.alert("", "لا تتوفر شروط واحكام حالياً");
+      return;
+    }
+    setTextModal({ title: "الشروط والأحكام", content });
   }
 
-  async function handleShowPrivacy() {
-    if (settings?.privacyPolicy) {
-      Alert.alert("سياسة الخصوصية", settings.privacyPolicy);
+  function handleShowPrivacy() {
+    const content = settings?.privacyPolicy;
+    if (settingsLoading) {
+      Alert.alert("", "جارٍ التحميل...");
+      return;
     }
+    if (!content) {
+      Alert.alert("", "لا تتوفر سياسة خصوصية حالياً");
+      return;
+    }
+    setTextModal({ title: "سياسة الخصوصية", content });
   }
 
   async function handleContactWhatsApp() {
@@ -125,8 +141,9 @@ export default function SettingsScreen() {
   }
 
   return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
     <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
+      style={{ flex: 1 }}
       contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
       showsVerticalScrollIndicator={false}
     >
@@ -226,6 +243,31 @@ export default function SettingsScreen() {
         />
       </View>
     </ScrollView>
+
+      <Modal visible={!!textModal} transparent animationType="slide" onRequestClose={() => setTextModal(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+              <TouchableOpacity onPress={() => setTextModal(null)} style={styles.modalClose}>
+                <Feather name="x" size={22} color={colors.foreground} />
+              </TouchableOpacity>
+              <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                {textModal?.title}
+              </Text>
+            </View>
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={styles.modalBody}
+              showsVerticalScrollIndicator={true}
+            >
+              <Text style={[styles.modalContent, { color: colors.mutedForeground }]}>
+                {textModal?.content}
+              </Text>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
@@ -297,5 +339,45 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     maxWidth: 120,
     textAlign: "left",
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    maxHeight: "85%",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 12,
+  },
+  modalTitle: {
+    flex: 1,
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+    textAlign: "right",
+  },
+  modalClose: {
+    padding: 4,
+  },
+  modalBody: {
+    padding: 20,
+    paddingBottom: 40,
+  },
+  modalContent: {
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 26,
+    textAlign: "right",
   },
 });
