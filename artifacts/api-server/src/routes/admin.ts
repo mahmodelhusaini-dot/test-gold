@@ -258,4 +258,41 @@ router.patch("/admin/settings", async (req, res) => {
   }
 });
 
+// ── Notifications ─────────────────────────────────────────────────────────────
+router.post("/admin/notifications", async (req, res) => {
+  const adminId = await requireAdmin(req.headers.authorization);
+  if (!adminId) return res.status(403).json({ error: "Forbidden" });
+
+  const { userId, title, message, type = "info" } = req.body as {
+    userId: string;
+    title: string;
+    message: string;
+    type?: string;
+  };
+
+  if (!userId || !title || !message) {
+    return res.status(400).json({ error: "userId, title, and message are required" });
+  }
+
+  try {
+    const { error } = await supabase.from("notifications").insert({
+      user_id: userId,
+      title,
+      message,
+      type,
+      is_read: false,
+    });
+
+    if (error) {
+      req.log.error({ err: error }, "Admin send notification error");
+      return res.status(500).json({ error: error.message });
+    }
+
+    return res.json({ success: true });
+  } catch (err) {
+    req.log.error({ err }, "Admin send notification error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 export default router;

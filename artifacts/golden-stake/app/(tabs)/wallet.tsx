@@ -134,8 +134,40 @@ export default function WalletScreen() {
 
   const walletAddress = getWalletAddress(selectedCurrency);
 
+  const balance = user?.balance ?? 0;
+  const inStake = user?.totalInvested ?? 0;
+  const totalNet = balance + inStake;
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* Balance Breakdown Card */}
+      <View style={[styles.balanceCard, { backgroundColor: colors.card, borderColor: colors.gold }]}>
+        <View style={styles.balanceMain}>
+          <Text style={[styles.balanceTotalValue, { color: colors.gold }]}>
+            ${totalNet.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </Text>
+          <Text style={[styles.balanceTotalLabel, { color: colors.mutedForeground }]}>
+            إجمالي الأصول
+          </Text>
+        </View>
+        <View style={[styles.balanceDivider, { backgroundColor: colors.border }]} />
+        <View style={styles.balanceRow}>
+          <View style={styles.balanceItem}>
+            <Text style={[styles.balanceItemValue, { color: colors.success }]}>
+              ${balance.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </Text>
+            <Text style={[styles.balanceItemLabel, { color: colors.mutedForeground }]}>متاح للسحب</Text>
+          </View>
+          <View style={[styles.balanceVDivider, { backgroundColor: colors.border }]} />
+          <View style={styles.balanceItem}>
+            <Text style={[styles.balanceItemValue, { color: colors.gold }]}>
+              ${inStake.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </Text>
+            <Text style={[styles.balanceItemLabel, { color: colors.mutedForeground }]}>في الاستثمار</Text>
+          </View>
+        </View>
+      </View>
+
       <View style={[styles.tabs, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         {(["history", "deposit", "withdraw"] as const).map((tab) => (
           <TouchableOpacity
@@ -466,6 +498,40 @@ export default function WalletScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  balanceCard: {
+    margin: 16,
+    marginBottom: 0,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    padding: 20,
+    gap: 14,
+  },
+  balanceMain: { alignItems: "center", gap: 4 },
+  balanceTotalValue: {
+    fontSize: 32,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.5,
+  },
+  balanceTotalLabel: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+  },
+  balanceDivider: { height: 1 },
+  balanceRow: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "center",
+  },
+  balanceItem: { alignItems: "center", gap: 4, flex: 1 },
+  balanceItemValue: {
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+  },
+  balanceItemLabel: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
+  balanceVDivider: { width: 1, height: 36 },
   tabs: {
     flexDirection: "row",
     margin: 16,

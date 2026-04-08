@@ -17,14 +17,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { useColors } from "@/hooks/useColors";
 
-type Section = "overview" | "transactions" | "users" | "stakes" | "settings";
+type Section = "overview" | "transactions" | "users" | "stakes" | "settings" | "notifications";
 
 const SECTIONS: { id: Section; label: string; icon: string }[] = [
-  { id: "overview",      label: "نظرة عامة", icon: "bar-chart-2" },
-  { id: "transactions",  label: "الطلبات",   icon: "list"        },
-  { id: "users",         label: "المستخدمون", icon: "users"       },
-  { id: "stakes",        label: "الاستثمارات", icon: "trending-up" },
-  { id: "settings",      label: "الإعدادات",  icon: "settings"    },
+  { id: "overview",       label: "نظرة عامة",  icon: "bar-chart-2" },
+  { id: "transactions",   label: "الطلبات",    icon: "list"        },
+  { id: "users",          label: "المستخدمون", icon: "users"       },
+  { id: "stakes",         label: "الاستثمارات", icon: "trending-up" },
+  { id: "notifications",  label: "الإشعارات",  icon: "bell"        },
+  { id: "settings",       label: "الإعدادات",  icon: "settings"    },
 ];
 
 type TxStatus = "pending" | "approved" | "rejected" | "cancelled";
@@ -103,6 +104,11 @@ export default function AdminScreen() {
   const [settingsForm, setSettingsForm] = useState<Partial<AdminSettings>>({});
   const [savingSettings, setSavingSettings] = useState(false);
   const [stakeFilter, setStakeFilter] = useState<"all" | "pending" | "approved" | "cancelled">("all");
+  const [notifUserId, setNotifUserId] = useState("");
+  const [notifTitle, setNotifTitle] = useState("");
+  const [notifMessage, setNotifMessage] = useState("");
+  const [notifType, setNotifType] = useState<"info" | "success" | "warning" | "error">("info");
+  const [sendingNotif, setSendingNotif] = useState(false);
 
   const base = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
@@ -227,6 +233,30 @@ export default function AdminScreen() {
       Alert.alert("خطأ", err instanceof Error ? err.message : "فشل الحفظ");
     } finally {
       setSavingSettings(false);
+    }
+  }
+
+  async function handleSendNotification() {
+    if (!notifUserId || !notifTitle.trim() || !notifMessage.trim()) {
+      Alert.alert("خطأ", "اختر المستخدم وأدخل العنوان والرسالة");
+      return;
+    }
+    setSendingNotif(true);
+    try {
+      const r = await fetch(`${base}/api/admin/notifications`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ userId: notifUserId, title: notifTitle.trim(), message: notifMessage.trim(), type: notifType }),
+      });
+      if (!r.ok) throw new Error("فشل إرسال الإشعار");
+      setNotifTitle("");
+      setNotifMessage("");
+      setNotifUserId("");
+      Alert.alert("تم", "تم إرسال الإشعار بنجاح");
+    } catch (err) {
+      Alert.alert("خطأ", err instanceof Error ? err.message : "فشل الإرسال");
+    } finally {
+      setSendingNotif(false);
     }
   }
 
@@ -542,6 +572,116 @@ export default function AdminScreen() {
           </>
         )}
 
+        {/* ───────────── NOTIFICATIONS ───────────── */}
+        {section === "notifications" && (
+          <>
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>إرسال إشعار لمستخدم</Text>
+
+            {/* User Selector */}
+            <View style={[styles.notifCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>اختر المستخدم</Text>
+              <ScrollView style={{ maxHeight: 180 }} nestedScrollEnabled>
+                {users.map((u) => (
+                  <TouchableOpacity
+                    key={u.id}
+                    onPress={() => setNotifUserId(u.id)}
+                    style={[
+                      styles.userSelectRow,
+                      {
+                        backgroundColor: notifUserId === u.id ? colors.gold + "22" : "transparent",
+                        borderColor: notifUserId === u.id ? colors.gold : colors.border,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.userAvatar, { backgroundColor: colors.gold + "22" }]}>
+                      <Text style={[styles.userAvatarText, { color: colors.gold }]}>
+                        {u.fullName?.[0] || "؟"}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.userName, { color: colors.foreground }]}>{u.fullName || "—"}</Text>
+                      <Text style={[styles.userPhone, { color: colors.mutedForeground }]}>{u.phone}</Text>
+                    </View>
+                    {notifUserId === u.id && (
+                      <Feather name="check-circle" size={18} color={colors.gold} />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+
+            {/* Notification Type */}
+            <View style={{ gap: 8 }}>
+              <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>نوع الإشعار</Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {(["info", "success", "warning", "error"] as const).map((t) => {
+                  const typeColors: Record<string, string> = { info: "#818CF8", success: "#10B981", warning: "#F59E0B", error: "#EF4444" };
+                  const typeLabels: Record<string, string> = { info: "معلومة", success: "نجاح", warning: "تحذير", error: "خطأ" };
+                  return (
+                    <TouchableOpacity
+                      key={t}
+                      onPress={() => setNotifType(t)}
+                      style={[
+                        styles.typeBtn,
+                        {
+                          backgroundColor: notifType === t ? typeColors[t] + "33" : colors.surface,
+                          borderColor: notifType === t ? typeColors[t] : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.typeBtnText, { color: notifType === t ? typeColors[t] : colors.mutedForeground }]}>
+                        {typeLabels[t]}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Title & Message */}
+            <SettingsField
+              label="عنوان الإشعار"
+              placeholder="مثال: تم قبول إيداعك"
+              value={notifTitle}
+              onChangeText={setNotifTitle}
+              colors={colors}
+            />
+            <View style={styles.settingsField}>
+              <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>نص الرسالة</Text>
+              <TextInput
+                style={[
+                  styles.fieldInput,
+                  styles.messageInput,
+                  { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.card },
+                ]}
+                value={notifMessage}
+                onChangeText={setNotifMessage}
+                placeholder="اكتب نص الإشعار هنا..."
+                placeholderTextColor={colors.mutedForeground}
+                multiline
+                numberOfLines={4}
+                textAlign="right"
+                textAlignVertical="top"
+              />
+            </View>
+
+            <TouchableOpacity
+              style={[styles.saveBtn, { backgroundColor: colors.gold }, sendingNotif && { opacity: 0.6 }]}
+              onPress={handleSendNotification}
+              disabled={sendingNotif}
+            >
+              {sendingNotif ? (
+                <ActivityIndicator size="small" color="#000" />
+              ) : (
+                <>
+                  <Feather name="send" size={16} color="#000" />
+                  <Text style={styles.saveBtnText}>إرسال الإشعار</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </>
+        )}
+
         <View style={{ height: 120 }} />
       </ScrollView>
 
@@ -766,4 +906,16 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: "row", gap: 12, marginTop: 8 },
   modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: "center" },
   modalBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
+  notifCard: { borderRadius: 12, borderWidth: 1, padding: 12, marginBottom: 4 },
+  userSelectRow: {
+    flexDirection: "row", alignItems: "center", gap: 10,
+    paddingVertical: 10, paddingHorizontal: 8,
+    borderRadius: 8, borderWidth: 1, marginBottom: 6,
+  },
+  typeBtn: {
+    flex: 1, paddingVertical: 8, borderRadius: 8, borderWidth: 1, alignItems: "center",
+  },
+  typeBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  messageInput: { minHeight: 100, paddingTop: 12 },
 });

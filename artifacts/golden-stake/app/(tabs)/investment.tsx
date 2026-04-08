@@ -34,6 +34,7 @@ export default function InvestmentScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
+  const [investTab, setInvestTab] = useState<"plans" | "myStakes">("plans");
   const [selectedPlan, setSelectedPlan] = useState<StakingPlan | null>(null);
   const [stakeAmount, setStakeAmount] = useState("");
   const [showStakeModal, setShowStakeModal] = useState(false);
@@ -113,8 +114,31 @@ export default function InvestmentScreen() {
   const activeStakes = (stakes || []).filter((s) => s.status === "active");
 
   return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* Tab Toggle */}
+      <View style={[styles.toggleRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <TouchableOpacity
+          style={[styles.toggleBtn, investTab === "plans" && { backgroundColor: colors.gold }]}
+          onPress={() => setInvestTab("plans")}
+        >
+          <Feather name="grid" size={14} color={investTab === "plans" ? "#121212" : colors.mutedForeground} />
+          <Text style={[styles.toggleText, { color: investTab === "plans" ? "#121212" : colors.mutedForeground }]}>
+            الخطط المتاحة
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.toggleBtn, investTab === "myStakes" && { backgroundColor: colors.gold }]}
+          onPress={() => setInvestTab("myStakes")}
+        >
+          <Feather name="trending-up" size={14} color={investTab === "myStakes" ? "#121212" : colors.mutedForeground} />
+          <Text style={[styles.toggleText, { color: investTab === "myStakes" ? "#121212" : colors.mutedForeground }]}>
+            استثماراتي ({activeStakes.length})
+          </Text>
+        </TouchableOpacity>
+      </View>
+
     <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
+      style={{ flex: 1 }}
       contentContainerStyle={[
         styles.content,
         {
@@ -131,13 +155,10 @@ export default function InvestmentScreen() {
         />
       }
     >
-      <Text style={[styles.pageTitle, { color: colors.foreground }]}>
-        خطط الاستثمار
-      </Text>
-
-      {plansLoading ? (
+      {investTab === "plans" && plansLoading && (
         <ActivityIndicator color={colors.gold} size="large" />
-      ) : (
+      )}
+      {investTab === "plans" && !plansLoading && (
         <View style={styles.plansGrid}>
           {(plans || []).map((plan: StakingPlan) => (
             <TouchableOpacity
@@ -179,91 +200,93 @@ export default function InvestmentScreen() {
         </View>
       )}
 
-      <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-        استثماراتي النشطة
-      </Text>
-
-      {stakesLoading ? (
+      {investTab === "myStakes" && stakesLoading && (
         <ActivityIndicator color={colors.gold} />
-      ) : activeStakes.length === 0 ? (
+      )}
+      {investTab === "myStakes" && !stakesLoading && activeStakes.length === 0 && (
         <View style={[styles.emptyState, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Feather name="trending-up" size={32} color={colors.mutedForeground} />
           <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
             لا توجد استثمارات نشطة
           </Text>
         </View>
-      ) : (
-        activeStakes.map((stake: Stake) => {
-          const endDate = new Date(stake.endDate);
-          const daysLeft = Math.max(
-            0,
-            Math.ceil((endDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)),
-          );
-          return (
-            <View
-              key={stake.id}
-              style={[
-                styles.stakeCard,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              <View style={styles.stakeHeader}>
-                <TouchableOpacity
-                  onPress={() => {
-                    setCancelStakeId(stake.id);
-                    setShowCancelModal(true);
-                  }}
-                  style={[styles.cancelBtn, { borderColor: colors.destructive }]}
-                >
-                  <Text style={[styles.cancelBtnText, { color: colors.destructive }]}>
-                    إلغاء
-                  </Text>
-                </TouchableOpacity>
-                <Text style={[styles.stakeName, { color: colors.foreground }]}>
-                  {stake.planName}
-                </Text>
-              </View>
-              <View style={styles.stakeDetails}>
-                <View style={styles.stakeDetailRow}>
-                  <Text style={[styles.stakeDetailValue, { color: colors.gold }]}>
-                    ${stake.amount.toLocaleString("en")}
-                  </Text>
-                  <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>
-                    المبلغ المستثمر
-                  </Text>
-                </View>
-                <View style={styles.stakeDetailRow}>
-                  <Text style={[styles.stakeDetailValue, { color: colors.success }]}>
-                    ${stake.expectedProfit.toFixed(2)}
-                  </Text>
-                  <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>
-                    الربح المتوقع
-                  </Text>
-                </View>
-                <View style={styles.stakeDetailRow}>
-                  <Text style={[styles.stakeDetailValue, { color: colors.foreground }]}>
-                    {daysLeft} يوم
-                  </Text>
-                  <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>
-                    متبقي
-                  </Text>
-                </View>
-              </View>
-              <View style={[styles.progressBar, { backgroundColor: colors.border }]}>
-                <View
-                  style={[
-                    styles.progressFill,
-                    {
-                      backgroundColor: colors.gold,
-                      width: `${Math.min(100, 100 - (daysLeft / stake.durationDays) * 100)}%`,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-          );
-        })
       )}
+      {investTab === "myStakes" && !stakesLoading && activeStakes.length > 0 && (
+        <>
+          {activeStakes.map((stake: Stake) => {
+            const endDate = new Date(stake.endDate);
+            const daysLeft = Math.max(
+              0,
+              Math.ceil((endDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)),
+            );
+            return (
+              <View
+                key={stake.id}
+                style={[
+                  styles.stakeCard,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.stakeHeader}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setCancelStakeId(stake.id);
+                      setShowCancelModal(true);
+                    }}
+                    style={[styles.cancelBtn, { borderColor: colors.destructive }]}
+                  >
+                    <Text style={[styles.cancelBtnText, { color: colors.destructive }]}>
+                      إلغاء
+                    </Text>
+                  </TouchableOpacity>
+                  <Text style={[styles.stakeName, { color: colors.foreground }]}>
+                    {stake.planName}
+                  </Text>
+                </View>
+                <View style={styles.stakeDetails}>
+                  <View style={styles.stakeDetailRow}>
+                    <Text style={[styles.stakeDetailValue, { color: colors.gold }]}>
+                      ${stake.amount.toLocaleString("en")}
+                    </Text>
+                    <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>
+                      المبلغ المستثمر
+                    </Text>
+                  </View>
+                  <View style={styles.stakeDetailRow}>
+                    <Text style={[styles.stakeDetailValue, { color: colors.success }]}>
+                      ${stake.expectedProfit.toFixed(2)}
+                    </Text>
+                    <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>
+                      الربح المتوقع
+                    </Text>
+                  </View>
+                  <View style={styles.stakeDetailRow}>
+                    <Text style={[styles.stakeDetailValue, { color: colors.foreground }]}>
+                      {daysLeft} يوم
+                    </Text>
+                    <Text style={[styles.stakeDetailLabel, { color: colors.mutedForeground }]}>
+                      متبقي
+                    </Text>
+                  </View>
+                </View>
+                <View style={[styles.progressBar, { backgroundColor: colors.border }]}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      {
+                        backgroundColor: colors.gold,
+                        width: `${Math.min(100, 100 - (daysLeft / stake.durationDays) * 100)}%`,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+            );
+          })}
+        </>
+      )}
+
+    </ScrollView>
 
       <Modal visible={showDisclaimerModal} transparent animationType="fade">
         <View style={styles.overlay}>
@@ -377,13 +400,33 @@ export default function InvestmentScreen() {
           </View>
         </View>
       </Modal>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 20, gap: 20 },
+  toggleRow: {
+    flexDirection: "row",
+    margin: 16,
+    marginBottom: 0,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  toggleBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 12,
+  },
+  toggleText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
   pageTitle: {
     fontSize: 26,
     fontFamily: "Inter_700Bold",
