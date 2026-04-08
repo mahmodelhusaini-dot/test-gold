@@ -23,15 +23,15 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { login } = useAuth();
 
-  const [phone, setPhone] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<{ phone?: string; password?: string }>({});
+  const [errors, setErrors] = useState<{ username?: string; password?: string }>({});
 
   function validate(): boolean {
     const newErrors: typeof errors = {};
-    if (!phone.trim()) newErrors.phone = "رقم الهاتف مطلوب";
+    if (!username.trim()) newErrors.username = "اسم المستخدم مطلوب";
     if (!password) newErrors.password = "كلمة المرور مطلوبة";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -44,7 +44,7 @@ export default function LoginScreen() {
       const response = await fetch(`https://${process.env.EXPO_PUBLIC_DOMAIN}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: phone.trim(), password }),
+        body: JSON.stringify({ phone: username.trim(), password }),
       });
       const data = await response.json() as { token?: string; user?: Parameters<typeof login>[1]; error?: string };
       if (!response.ok) {
@@ -101,15 +101,14 @@ export default function LoginScreen() {
 
           <View style={styles.form}>
             <GoldInput
-              label="رقم الهاتف"
-              placeholder="+966XXXXXXXXX"
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              autoCapitalize="none"
-              error={errors.phone}
+              label="اسم المستخدم"
+              placeholder="أدخل اسمك الكامل"
+              value={username}
+              onChangeText={setUsername}
+              autoCapitalize="words"
+              error={errors.username}
               leftIcon={
-                <Feather name="phone" size={18} color={colors.mutedForeground} />
+                <Feather name="user" size={18} color={colors.mutedForeground} />
               }
             />
 
