@@ -19,6 +19,7 @@ interface Profile {
   referralCode: string;
   referredBy?: string | null;
   profitBonus: number;
+  isAdmin: boolean;
   createdAt: string;
 }
 
@@ -56,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (storedToken && storedUser) {
         const parsedUser = JSON.parse(storedUser) as Profile;
+        if (parsedUser.isAdmin === undefined) parsedUser.isAdmin = false;
         setToken(storedToken);
         setUser(parsedUser);
         setAuthTokenGetter(() => storedToken);

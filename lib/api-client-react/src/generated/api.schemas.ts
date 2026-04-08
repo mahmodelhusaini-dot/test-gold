@@ -44,6 +44,7 @@ export interface Profile {
   referralCode: string;
   referredBy?: string;
   profitBonus: number;
+  isAdmin: boolean;
   createdAt: string;
 }
 

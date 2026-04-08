@@ -233,4 +233,112 @@ router.post("/transactions/withdraw", async (req, res) => {
   }
 });
 
+async function requireAdmin(authHeader: string | undefined): Promise<string | null> {
+  const userId = await requireAuth(authHeader);
+  if (!userId) return null;
+  const { data } = await supabase.from("profiles").select("is_admin").eq("id", userId).single();
+  return data?.is_admin === true ? userId : null;
+}
+
+router.get("/admin/transactions", async (req, res) => {
+  const adminId = await requireAdmin(req.headers.authorization);
+  if (!adminId) return res.status(403).json({ error: "Forbidden" });
+
+  try {
+    const { data, error } = await supabase
+      .from("transactions")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (error) return res.status(500).json({ error: "Failed to fetch transactions" });
+
+    return res.json(
+      (data || []).map((t) => ({
+        id: t.id,
+        userId: t.user_id,
+        type: t.type,
+        amount: t.amount,
+        status: t.status,
+        currency: t.currency,
+        txHash: t.tx_hash,
+        walletAddress: t.wallet_address,
+        notes: t.notes,
+        metadata: t.metadata,
+        planId: t.plan_id,
+        createdAt: t.created_at,
+      })),
+    );
+  } catch (err) {
+    req.log.error({ err }, "Admin get transactions error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/transactions/:id/approve", async (req, res) => {
+  const adminId = await requireAdmin(req.headers.authorization);
+  if (!adminId) return res.status(403).json({ error: "Forbidden" });
+
+  const { id } = req.params;
+  try {
+    const { data: tx, error: txErr } = await supabase
+      .from("transactions")
+      .select("*")
+      .eq("id", id)
+      .single();
+
+    if (txErr || !tx) return res.status(404).json({ error: "Transaction not found" });
+    if (tx.status !== "pending") return res.status(400).json({ error: "Transaction is not pending" });
+
+    await supabase.from("transactions").update({ status: "approved", updated_at: new Date().toISOString() }).eq("id", id);
+
+    if (tx.type === "deposit") {
+      const { data: profile } = await supabase.from("profiles").select("balance").eq("id", tx.user_id).single();
+      await supabase.from("profiles").update({ balance: (profile?.balance || 0) + tx.amount }).eq("id", tx.user_id);
+    }
+
+    if (tx.type === "stake") {
+      const { data: profile } = await supabase.from("profiles").select("balance, total_invested").eq("id", tx.user_id).single();
+      await supabase.from("profiles").update({
+        balance: Math.max(0, (profile?.balance || 0) - tx.amount),
+        total_invested: (profile?.total_invested || 0) + tx.amount,
+      }).eq("id", tx.user_id);
+    }
+
+    return res.json({ success: true });
+  } catch (err) {
+    req.log.error({ err }, "Approve transaction error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/transactions/:id/reject", async (req, res) => {
+  const adminId = await requireAdmin(req.headers.authorization);
+  if (!adminId) return res.status(403).json({ error: "Forbidden" });
+
+  const { id } = req.params;
+  try {
+    const { data: tx, error: txErr } = await supabase
+      .from("transactions")
+      .select("*")
+      .eq("id", id)
+      .single();
+
+    if (txErr || !tx) return res.status(404).json({ error: "Transaction not found" });
+    if (tx.status !== "pending") return res.status(400).json({ error: "Transaction is not pending" });
+
+    await supabase.from("transactions").update({ status: "rejected", updated_at: new Date().toISOString() }).eq("id", id);
+
+    if (tx.type === "withdrawal") {
+      const { data: profile } = await supabase.from("profiles").select("balance").eq("id", tx.user_id).single();
+      await supabase.from("profiles").update({ balance: (profile?.balance || 0) + tx.amount }).eq("id", tx.user_id);
+    }
+
+    return res.json({ success: true });
+  } catch (err) {
+    req.log.error({ err }, "Reject transaction error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 export default router;

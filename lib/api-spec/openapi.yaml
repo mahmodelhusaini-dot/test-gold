@@ -473,6 +473,8 @@ components:
           type: string
         profitBonus:
           type: number
+        isAdmin:
+          type: boolean
         createdAt:
           type: string
       required:
@@ -485,6 +487,7 @@ components:
         - totalProfit
         - referralCode
         - profitBonus
+        - isAdmin
         - createdAt
 
     StakingPlan:

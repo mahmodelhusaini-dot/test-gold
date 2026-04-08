@@ -44,6 +44,7 @@ export const RegisterResponse = zod.object({
     referralCode: zod.string(),
     referredBy: zod.string().optional(),
     profitBonus: zod.number(),
+    isAdmin: zod.boolean(),
     createdAt: zod.string(),
   }),
 });
@@ -69,6 +70,7 @@ export const LoginResponse = zod.object({
     referralCode: zod.string(),
     referredBy: zod.string().optional(),
     profitBonus: zod.number(),
+    isAdmin: zod.boolean(),
     createdAt: zod.string(),
   }),
 });
@@ -94,6 +96,7 @@ export const GetProfileResponse = zod.object({
   referralCode: zod.string(),
   referredBy: zod.string().optional(),
   profitBonus: zod.number(),
+  isAdmin: zod.boolean(),
   createdAt: zod.string(),
 });
 

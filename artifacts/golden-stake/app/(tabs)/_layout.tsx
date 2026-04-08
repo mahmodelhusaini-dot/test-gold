@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { PriceTickerBar } from "@/components/PriceTickerBar";
+import { useAuth } from "@/contexts/AuthContext";
 
 function GoldHeader() {
   const colors = useColors();
@@ -51,6 +52,8 @@ export default function TabLayout() {
   const isDark = colorScheme === "dark";
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
+  const { user } = useAuth();
+  const isAdmin = user?.isAdmin === true;
 
   return (
     <>
@@ -135,6 +138,20 @@ export default function TabLayout() {
               <Feather name="settings" size={22} color={color} />
             ),
           }}
+        />
+        <Tabs.Screen
+          name="admin"
+          options={
+            isAdmin
+              ? {
+                  title: "الإدارة",
+                  tabBarIcon: ({ color }) => (
+                    <Feather name="shield" size={22} color={color} />
+                  ),
+                  tabBarBadgeStyle: { backgroundColor: colors.gold },
+                }
+              : { href: null }
+          }
         />
       </Tabs>
     </>

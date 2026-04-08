@@ -137,6 +137,7 @@ router.post("/register", async (req, res) => {
       referralCode: userReferralCode,
       referredBy,
       profitBonus,
+      isAdmin: false,
       createdAt: authData.user.created_at,
     };
 
@@ -185,6 +186,7 @@ router.post("/login", async (req, res) => {
       referralCode: profileData.referral_code,
       referredBy: profileData.referred_by,
       profitBonus: profileData.profit_bonus || 0,
+      isAdmin: profileData.is_admin === true,
       createdAt: profileData.created_at,
     };
 

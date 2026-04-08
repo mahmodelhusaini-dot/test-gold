@@ -35,6 +35,7 @@ router.get("/", async (req, res) => {
       referralCode: data.referral_code,
       referredBy: data.referred_by,
       profitBonus: data.profit_bonus || 0,
+      isAdmin: data.is_admin === true,
       createdAt: data.created_at,
     });
   } catch (err) {
