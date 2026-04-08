@@ -92,7 +92,7 @@ export default function ReferralScreen() {
             <Text style={[styles.infoBadgeText, { color: colors.success }]}>+1%</Text>
           </View>
           <Text style={[styles.infoText, { color: colors.foreground }]}>
-            يحصل المُحال على مكافأة +1% على أرباحه
+            يحصل صديقك المُحال على مكافأة إضافية +1% على أرباحه من المنصة
           </Text>
         </View>
         <View style={styles.infoRow}>
@@ -100,7 +100,7 @@ export default function ReferralScreen() {
             <Text style={[styles.infoBadgeText, { color: colors.gold }]}>10%</Text>
           </View>
           <Text style={[styles.infoText, { color: colors.foreground }]}>
-            تحصل على 10% من أرباح صديقك الصافية عند اكتمال دورة 30 يوم
+            تحصل على مكافأة إضافية من المنصة تُعادل 10% من أرباح صديقك بعد اكتمال خطته الاستثمارية — دون أي خصم منه
           </Text>
         </View>
       </View>

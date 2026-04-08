@@ -167,6 +167,7 @@ router.get("/admin/settings-full", async (req, res) => {
       goldWallet: (settings as Record<string, unknown>)?.gold_wallet || "",
       minDeposit: Number((settings as Record<string, unknown>)?.min_deposit) || 50,
       overrideGoldPrice: (settings as Record<string, unknown>)?.override_gold_price ?? null,
+      referralCommissionRate: Number((settings as Record<string, unknown>)?.referral_commission_rate) || 10,
       supportWhatsapp: (settings as Record<string, unknown>)?.support_whatsapp || "",
       supportTelegram: (settings as Record<string, unknown>)?.support_telegram || "",
       telegramBotToken: (secrets as Record<string, unknown>)?.telegram_bot_token || "",
@@ -185,6 +186,7 @@ router.patch("/admin/settings", async (req, res) => {
   const {
     overrideGoldPrice,
     minDeposit,
+    referralCommissionRate,
     usdtWallet,
     btcWallet,
     ethWallet,
@@ -221,6 +223,20 @@ router.patch("/admin/settings", async (req, res) => {
       if (updateError) {
         req.log.error({ err: updateError }, "Settings core update failed");
         return res.status(500).json({ error: updateError.message || "Failed to save settings" });
+      }
+    }
+
+    // ── Optional: referral_commission_rate (column may not exist yet) ──
+    if (referralCommissionRate !== undefined) {
+      const { data: existing } = await supabase.from("system_settings").select("id").limit(1).single();
+      if (existing) {
+        const { error } = await supabase
+          .from("system_settings")
+          .update({ referral_commission_rate: Number(referralCommissionRate) })
+          .eq("id", (existing as Record<string, unknown>).id as string);
+        if (error) {
+          req.log.warn({ err: error }, "referral_commission_rate save failed — column may not exist. Run supabase migration to add it.");
+        }
       }
     }
 

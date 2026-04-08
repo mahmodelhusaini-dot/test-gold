@@ -35,6 +35,14 @@ router.get("/referrals", async (req, res) => {
   }
 
   try {
+    // Read referral commission rate from settings (default 10%)
+    const { data: settings } = await supabase
+      .from("system_settings")
+      .select("referral_commission_rate")
+      .limit(1)
+      .maybeSingle();
+    const commissionRate = Number((settings as Record<string, unknown> | null)?.referral_commission_rate ?? 10) / 100;
+
     const { data: profile } = await supabase
       .from("profiles")
       .select("referral_code")
@@ -84,12 +92,14 @@ router.get("/referrals", async (req, res) => {
           const isApproved = tx.status === "approved";
           const isCycleComplete = now >= endDate;
 
+          // Commission is a platform bonus to the referrer — not deducted from the investor.
+          // Earned only when the plan cycle is fully complete.
           if (isApproved && isCycleComplete) {
-            earnedCommission += expectedProfit * 0.1;
+            earnedCommission += expectedProfit * commissionRate;
           } else if (isApproved && !isCycleComplete) {
-            pendingCommission += expectedProfit * 0.1;
+            pendingCommission += expectedProfit * commissionRate;
           } else if (tx.status === "pending") {
-            pendingCommission += expectedProfit * 0.1;
+            pendingCommission += expectedProfit * commissionRate;
           }
         }
 

@@ -48,6 +48,7 @@ interface AdminStake {
 interface AdminSettings {
   usdtWallet: string; btcWallet: string; ethWallet: string; goldWallet: string;
   minDeposit: number; overrideGoldPrice: number | null;
+  referralCommissionRate: number;
   supportWhatsapp: string; supportTelegram: string;
   telegramBotToken: string; adminTelegramId: string;
 }
@@ -539,6 +540,14 @@ export default function AdminScreen() {
               placeholder="50"
               value={settingsForm.minDeposit != null ? String(settingsForm.minDeposit) : ""}
               onChangeText={(v) => setSettingsForm((p) => ({ ...p, minDeposit: v ? Number(v) : undefined }))}
+              keyboardType="numeric"
+              colors={colors}
+            />
+            <SettingsField
+              label="نسبة عمولة الإحالة (%)"
+              placeholder="10"
+              value={settingsForm.referralCommissionRate != null ? String(settingsForm.referralCommissionRate) : ""}
+              onChangeText={(v) => setSettingsForm((p) => ({ ...p, referralCommissionRate: v ? Number(v) : 10 }))}
               keyboardType="numeric"
               colors={colors}
             />
