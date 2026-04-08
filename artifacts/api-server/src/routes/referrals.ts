@@ -4,6 +4,30 @@ import { requireAuth } from "./profile";
 
 const router = Router();
 
+function generateReferralCode(): string {
+  return Math.random().toString(36).substring(2, 8).toUpperCase();
+}
+
+async function ensureReferralCode(userId: string): Promise<string> {
+  // Try up to 5 unique codes
+  for (let i = 0; i < 5; i++) {
+    const code = generateReferralCode();
+    const { data: existing } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("referral_code", code)
+      .maybeSingle();
+    if (!existing) {
+      await supabase.from("profiles").update({ referral_code: code }).eq("id", userId);
+      return code;
+    }
+  }
+  // Fallback: userId prefix (always unique)
+  const fallback = userId.replace(/-/g, "").substring(0, 6).toUpperCase();
+  await supabase.from("profiles").update({ referral_code: fallback }).eq("id", userId);
+  return fallback;
+}
+
 router.get("/referrals", async (req, res) => {
   const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
@@ -19,6 +43,11 @@ router.get("/referrals", async (req, res) => {
 
     if (!profile) {
       return res.status(404).json({ error: "Profile not found" });
+    }
+
+    // Backfill: auto-generate a referral code for users who don't have one
+    if (!profile.referral_code) {
+      profile.referral_code = await ensureReferralCode(userId);
     }
 
     const { data: referrals } = await supabase

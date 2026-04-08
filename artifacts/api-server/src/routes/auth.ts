@@ -67,13 +67,29 @@ router.post("/register", async (req, res) => {
       }
     }
 
-    const userReferralCode = generateReferralCode();
+    // Generate a unique referral code — retry up to 5 times on collision
+    let userReferralCode = generateReferralCode();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const { data: existing } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("referral_code", userReferralCode)
+        .maybeSingle();
+      if (!existing) break;
+      userReferralCode = generateReferralCode();
+    }
 
-    // Step 1: Insert minimal required columns only (id, full_name, phone)
+    // Single atomic upsert with all columns
     const { error: profileError } = await supabase.from("profiles").upsert({
       id: authData.user.id,
       full_name: fullName,
       phone,
+      referral_code: userReferralCode,
+      balance: 0,
+      total_invested: 0,
+      total_profit: 0,
+      referred_by: referredBy,
+      profit_bonus: profitBonus,
     });
 
     if (profileError) {
@@ -93,26 +109,6 @@ router.post("/register", async (req, res) => {
         req.log.error({ err: deleteError }, "Failed to clean up orphaned auth user");
       }
       return res.status(500).json({ error: "Failed to create user profile. Please try again." });
-    }
-
-    // Step 2: Patch extended columns — silently skip if column doesn't exist yet
-    const extendedPatch: Record<string, unknown> = {
-      referral_code: userReferralCode,
-      balance: 0,
-      total_invested: 0,
-      total_profit: 0,
-      referred_by: referredBy,
-      profit_bonus: profitBonus,
-    };
-    const { error: patchError } = await supabase
-      .from("profiles")
-      .update(extendedPatch)
-      .eq("id", authData.user.id);
-    if (patchError) {
-      req.log.warn(
-        { err: patchError, code: (patchError as { code?: string }).code },
-        "Extended profile patch failed — some columns may not exist yet. Run supabase-fix-profiles.sql to add them.",
-      );
     }
 
     const settings = await getAdminSecrets();
