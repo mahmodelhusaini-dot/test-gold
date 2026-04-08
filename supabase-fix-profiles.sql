@@ -80,9 +80,13 @@ create table if not exists public.system_settings (
   privacy_policy text,
   support_whatsapp text,
   support_telegram text,
+  override_gold_price decimal(18,2) default null,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
+
+-- Add override_gold_price if missing from existing tables
+alter table public.system_settings add column if not exists override_gold_price decimal(18,2) default null;
 
 -- Ensure admin_secrets table exists
 create table if not exists public.admin_secrets (

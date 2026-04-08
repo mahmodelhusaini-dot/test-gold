@@ -1,46 +1,66 @@
 import { Feather } from "@expo/vector-icons";
-import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { useColors } from "@/hooks/useColors";
-import { useQuery } from "@tanstack/react-query";
+
+type Section = "overview" | "transactions" | "users" | "stakes" | "settings";
+
+const SECTIONS: { id: Section; label: string; icon: string }[] = [
+  { id: "overview",      label: "نظرة عامة", icon: "bar-chart-2" },
+  { id: "transactions",  label: "الطلبات",   icon: "list"        },
+  { id: "users",         label: "المستخدمون", icon: "users"       },
+  { id: "stakes",        label: "الاستثمارات", icon: "trending-up" },
+  { id: "settings",      label: "الإعدادات",  icon: "settings"    },
+];
 
 type TxStatus = "pending" | "approved" | "rejected" | "cancelled";
 
 interface AdminTransaction {
-  id: string;
-  type: string;
-  amount: number;
-  status: TxStatus;
-  currency: string;
-  createdAt: string;
-  userId?: string;
-  txHash?: string | null;
-  walletAddress?: string | null;
-  notes?: string | null;
-  metadata?: Record<string, unknown>;
+  id: string; type: string; amount: number; status: TxStatus; currency: string;
+  createdAt: string; userId?: string; txHash?: string | null; walletAddress?: string | null;
+}
+interface AdminUser {
+  id: string; fullName: string; phone: string; balance: number;
+  totalInvested: number; totalProfit: number; isAdmin: boolean;
+  referralCode?: string; profitBonus: number; createdAt: string;
+}
+interface AdminStake {
+  id: string; userId: string; userName: string; userPhone: string;
+  planName: string; amount: number; currency: string; expectedProfit: number;
+  apyRate: number; durationDays: number; status: string;
+  startDate: string; endDate: string; createdAt: string;
+}
+interface AdminSettings {
+  usdtWallet: string; btcWallet: string; ethWallet: string; goldWallet: string;
+  minDeposit: number; overrideGoldPrice: number | null;
+  supportWhatsapp: string; supportTelegram: string;
+  telegramBotToken: string; adminTelegramId: string;
 }
 
-function StatusBadge({ status }: { status: TxStatus }) {
+function StatusBadge({ status }: { status: string }) {
   const colors = useColors();
-  const map: Record<TxStatus, { label: string; color: string }> = {
-    pending:   { label: "قيد الانتظار", color: "#F59E0B" },
-    approved:  { label: "مقبول",        color: "#10B981" },
-    rejected:  { label: "مرفوض",        color: "#EF4444" },
-    cancelled: { label: "ملغي",         color: colors.mutedForeground },
+  const map: Record<string, { label: string; color: string }> = {
+    pending:   { label: "معلق",    color: "#F59E0B" },
+    approved:  { label: "مقبول",   color: "#10B981" },
+    active:    { label: "نشط",     color: "#10B981" },
+    rejected:  { label: "مرفوض",   color: "#EF4444" },
+    cancelled: { label: "ملغي",    color: colors.mutedForeground },
   };
-  const { label, color } = map[status] ?? map.pending;
+  const { label, color } = map[status] ?? { label: status, color: colors.mutedForeground };
   return (
     <View style={[styles.badge, { backgroundColor: color + "22" }]}>
       <Text style={[styles.badgeText, { color }]}>{label}</Text>
@@ -50,32 +70,85 @@ function StatusBadge({ status }: { status: TxStatus }) {
 
 function TypeLabel({ type }: { type: string }) {
   const map: Record<string, string> = {
-    deposit:    "إيداع",
-    withdrawal: "سحب",
-    stake:      "استثمار",
-    profit:     "أرباح",
-    commission: "عمولة",
+    deposit: "إيداع", withdrawal: "سحب", stake: "استثمار", profit: "أرباح", commission: "عمولة",
   };
-  return <Text>{map[type] ?? type}</Text>;
+  return <>{map[type] ?? type}</>;
+}
+
+function SectionTab({ section, active, onPress }: { section: typeof SECTIONS[0]; active: boolean; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <TouchableOpacity
+      style={[styles.tab, active && { borderBottomColor: colors.gold, borderBottomWidth: 2 }]}
+      onPress={onPress}
+    >
+      <Feather name={section.icon as never} size={16} color={active ? colors.gold : colors.mutedForeground} />
+      <Text style={[styles.tabLabel, { color: active ? colors.gold : colors.mutedForeground }]}>
+        {section.label}
+      </Text>
+    </TouchableOpacity>
+  );
 }
 
 export default function AdminScreen() {
   const colors = useColors();
   const { user, token } = useAuth();
+  const qc = useQueryClient();
+  const [section, setSection] = useState<Section>("overview");
   const [refreshing, setRefreshing] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [editUser, setEditUser] = useState<AdminUser | null>(null);
+  const [editBalance, setEditBalance] = useState("");
+  const [editProfit, setEditProfit] = useState("");
+  const [settingsForm, setSettingsForm] = useState<Partial<AdminSettings>>({});
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [stakeFilter, setStakeFilter] = useState<"all" | "pending" | "approved" | "cancelled">("all");
 
   const base = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
-  const { data: transactions, refetch, isLoading } = useQuery<AdminTransaction[]>({
+  function authHeaders() {
+    return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  }
+
+  const { data: transactions = [], refetch: refetchTx, isLoading: loadingTx } = useQuery<AdminTransaction[]>({
     queryKey: ["admin-transactions"],
     enabled: user?.isAdmin === true,
     queryFn: async () => {
-      const res = await fetch(`${base}/api/admin/transactions`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error("فشل تحميل المعاملات");
-      return res.json() as Promise<AdminTransaction[]>;
+      const r = await fetch(`${base}/api/admin/transactions`, { headers: authHeaders() });
+      if (!r.ok) throw new Error("فشل تحميل المعاملات");
+      return r.json();
+    },
+  });
+
+  const { data: users = [], refetch: refetchUsers, isLoading: loadingUsers } = useQuery<AdminUser[]>({
+    queryKey: ["admin-users"],
+    enabled: user?.isAdmin === true,
+    queryFn: async () => {
+      const r = await fetch(`${base}/api/admin/users`, { headers: authHeaders() });
+      if (!r.ok) throw new Error("فشل تحميل المستخدمين");
+      return r.json();
+    },
+  });
+
+  const { data: stakes = [], refetch: refetchStakes, isLoading: loadingStakes } = useQuery<AdminStake[]>({
+    queryKey: ["admin-stakes"],
+    enabled: user?.isAdmin === true,
+    queryFn: async () => {
+      const r = await fetch(`${base}/api/admin/stakes`, { headers: authHeaders() });
+      if (!r.ok) throw new Error("فشل تحميل الاستثمارات");
+      return r.json();
+    },
+  });
+
+  const { data: adminSettings, refetch: refetchSettings } = useQuery<AdminSettings>({
+    queryKey: ["admin-settings-full"],
+    enabled: user?.isAdmin === true && section === "settings",
+    queryFn: async () => {
+      const r = await fetch(`${base}/api/admin/settings-full`, { headers: authHeaders() });
+      if (!r.ok) throw new Error("فشل تحميل الإعدادات");
+      const data = await r.json() as AdminSettings;
+      setSettingsForm(data);
+      return data;
     },
   });
 
@@ -83,35 +156,24 @@ export default function AdminScreen() {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
         <Feather name="lock" size={48} color={colors.mutedForeground} />
-        <Text style={[styles.noAccessText, { color: colors.mutedForeground }]}>
-          غير مصرح لك بالوصول
-        </Text>
+        <Text style={[styles.noAccessText, { color: colors.mutedForeground }]}>غير مصرح لك بالوصول</Text>
       </View>
     );
   }
 
-  const pending = (transactions ?? []).filter(
-    (t) => (t as AdminTransaction).status === "pending",
-  ) as AdminTransaction[];
+  const pending = transactions.filter((t) => t.status === "pending");
 
-  const recent = (transactions ?? []).slice(0, 20) as AdminTransaction[];
-
-  async function handleAction(txId: string, action: "approve" | "reject") {
+  async function handleTxAction(txId: string, action: "approve" | "reject") {
     setActionLoading(txId + action);
     try {
-      const base = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
-      const res = await fetch(`${base}/api/transactions/${txId}/${action}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+      const r = await fetch(`${base}/api/transactions/${txId}/${action}`, {
+        method: "POST", headers: authHeaders(),
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error((body as { error?: string }).error ?? "فشلت العملية");
+      if (!r.ok) {
+        const b = await r.json().catch(() => ({})) as { error?: string };
+        throw new Error(b.error ?? "فشلت العملية");
       }
-      await refetch();
+      await Promise.all([refetchTx(), refetchUsers()]);
     } catch (err) {
       Alert.alert("خطأ", err instanceof Error ? err.message : "فشلت العملية");
     } finally {
@@ -119,155 +181,506 @@ export default function AdminScreen() {
     }
   }
 
+  async function handleEditUserSave() {
+    if (!editUser) return;
+    const balance = parseFloat(editBalance);
+    const totalProfit = parseFloat(editProfit);
+    if (isNaN(balance) || balance < 0) {
+      Alert.alert("خطأ", "أدخل رصيداً صحيحاً");
+      return;
+    }
+    setActionLoading("editUser");
+    try {
+      const r = await fetch(`${base}/api/admin/users/${editUser.id}`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify({ balance, totalProfit: isNaN(totalProfit) ? undefined : totalProfit }),
+      });
+      if (!r.ok) throw new Error("فشل تعديل المستخدم");
+      await refetchUsers();
+      setEditUser(null);
+    } catch (err) {
+      Alert.alert("خطأ", err instanceof Error ? err.message : "فشل التعديل");
+    } finally {
+      setActionLoading(null);
+    }
+  }
+
+  async function handleSaveSettings() {
+    setSavingSettings(true);
+    try {
+      const r = await fetch(`${base}/api/admin/settings`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          ...settingsForm,
+          overrideGoldPrice: settingsForm.overrideGoldPrice
+            ? Number(settingsForm.overrideGoldPrice)
+            : null,
+          minDeposit: settingsForm.minDeposit ? Number(settingsForm.minDeposit) : undefined,
+        }),
+      });
+      if (!r.ok) throw new Error("فشل حفظ الإعدادات");
+      Alert.alert("تم", "تم حفظ الإعدادات بنجاح");
+      await refetchSettings();
+    } catch (err) {
+      Alert.alert("خطأ", err instanceof Error ? err.message : "فشل الحفظ");
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
   async function onRefresh() {
     setRefreshing(true);
-    await refetch();
+    await Promise.all([refetchTx(), refetchUsers(), refetchStakes()]);
     setRefreshing(false);
   }
 
+  const filteredStakes = stakeFilter === "all" ? stakes : stakes.filter((s) => s.status === stakeFilter);
+
+  const totalUsers = users.length;
+  const totalBalance = users.reduce((a, u) => a + u.balance, 0);
+  const totalInvested = users.reduce((a, u) => a + u.totalInvested, 0);
+  const activeStakes = stakes.filter((s) => s.status === "approved").length;
+
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={styles.container}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          tintColor={colors.gold}
-        />
-      }
-    >
-      {/* Header */}
-      <View style={styles.pageHeader}>
-        <Feather name="shield" size={24} color={colors.gold} />
-        <Text style={[styles.pageTitle, { color: colors.gold }]}>
-          لوحة الإدارة
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      {/* Section Tab Bar */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[styles.tabBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}
+        contentContainerStyle={styles.tabBarContent}
+      >
+        {SECTIONS.map((s) => (
+          <SectionTab key={s.id} section={s} active={section === s.id} onPress={() => setSection(s.id)} />
+        ))}
+      </ScrollView>
+
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.container}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.gold} />}
+      >
+        {/* Header */}
+        <View style={styles.pageHeader}>
+          <Feather name="shield" size={22} color={colors.gold} />
+          <Text style={[styles.pageTitle, { color: colors.gold }]}>لوحة الإدارة</Text>
+        </View>
+
+        {/* ───────────── OVERVIEW ───────────── */}
+        {section === "overview" && (
+          <>
+            <View style={styles.statsGrid}>
+              {[
+                { label: "المستخدمون",      value: totalUsers,                         icon: "users",       color: "#818CF8" },
+                { label: "الطلبات المعلقة", value: pending.length,                     icon: "clock",       color: "#F59E0B" },
+                { label: "الاستثمارات النشطة", value: activeStakes,                     icon: "trending-up", color: "#10B981" },
+                { label: "إجمالي الأرصدة",  value: "$" + totalBalance.toFixed(0),     icon: "dollar-sign", color: colors.gold },
+                { label: "إجمالي المستثمر", value: "$" + totalInvested.toFixed(0),    icon: "layers",      color: "#34D399" },
+                { label: "إجمالي المعاملات", value: transactions.length,               icon: "list",        color: "#60A5FA" },
+              ].map((s) => (
+                <View key={s.label} style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <Feather name={s.icon as never} size={18} color={s.color} />
+                  <Text style={[styles.statValue, { color: s.color }]}>{s.value}</Text>
+                  <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>{s.label}</Text>
+                </View>
+              ))}
+            </View>
+
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الطلبات المعلقة ({pending.length})</Text>
+            {pending.length === 0 ? (
+              <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Feather name="check-circle" size={28} color="#10B981" />
+                <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>لا توجد طلبات معلقة</Text>
+              </View>
+            ) : (
+              pending.slice(0, 5).map((tx) => <TxCard key={tx.id} tx={tx} colors={colors} actionLoading={actionLoading} onAction={handleTxAction} />)
+            )}
+          </>
+        )}
+
+        {/* ───────────── TRANSACTIONS ───────────── */}
+        {section === "transactions" && (
+          <>
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الطلبات المعلقة ({pending.length})</Text>
+            {loadingTx ? (
+              <ActivityIndicator color={colors.gold} style={{ marginVertical: 24 }} />
+            ) : pending.length === 0 ? (
+              <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Feather name="check-circle" size={28} color="#10B981" />
+                <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>لا توجد طلبات معلقة</Text>
+              </View>
+            ) : (
+              pending.map((tx) => <TxCard key={tx.id} tx={tx} colors={colors} actionLoading={actionLoading} onAction={handleTxAction} />)
+            )}
+
+            <Text style={[styles.sectionTitle, { color: colors.foreground, marginTop: 16 }]}>
+              جميع المعاملات ({transactions.length})
+            </Text>
+            {transactions.map((tx) => (
+              <View key={tx.id} style={[styles.txRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.txType, { color: colors.foreground }]}>
+                    <TypeLabel type={tx.type} />{"  "}
+                    <Text style={{ color: colors.gold }}>{tx.amount.toFixed(2)} {tx.currency}</Text>
+                  </Text>
+                  <Text style={[styles.txDate, { color: colors.mutedForeground }]}>
+                    {new Date(tx.createdAt).toLocaleDateString("ar-SA")}
+                  </Text>
+                </View>
+                <StatusBadge status={tx.status} />
+              </View>
+            ))}
+          </>
+        )}
+
+        {/* ───────────── USERS ───────────── */}
+        {section === "users" && (
+          <>
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+              المستخدمون ({users.length})
+            </Text>
+            {loadingUsers ? (
+              <ActivityIndicator color={colors.gold} style={{ marginVertical: 24 }} />
+            ) : users.map((u) => (
+              <View key={u.id} style={[styles.userCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={styles.userHeader}>
+                  <View style={[styles.userAvatar, { backgroundColor: colors.gold + "22" }]}>
+                    <Text style={[styles.userAvatarText, { color: colors.gold }]}>
+                      {(u.fullName || "?").charAt(0)}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.userName, { color: colors.foreground }]}>{u.fullName || "—"}</Text>
+                    <Text style={[styles.userPhone, { color: colors.mutedForeground }]}>{u.phone || "—"}</Text>
+                  </View>
+                  {u.isAdmin && (
+                    <View style={[styles.badge, { backgroundColor: colors.gold + "22" }]}>
+                      <Text style={[styles.badgeText, { color: colors.gold }]}>مدير</Text>
+                    </View>
+                  )}
+                </View>
+                <View style={styles.userStats}>
+                  {[
+                    { label: "الرصيد",    value: "$" + u.balance.toFixed(2) },
+                    { label: "المستثمر",  value: "$" + u.totalInvested.toFixed(2) },
+                    { label: "الأرباح",   value: "$" + u.totalProfit.toFixed(2) },
+                  ].map((s) => (
+                    <View key={s.label} style={styles.userStatItem}>
+                      <Text style={[styles.userStatValue, { color: colors.gold }]}>{s.value}</Text>
+                      <Text style={[styles.userStatLabel, { color: colors.mutedForeground }]}>{s.label}</Text>
+                    </View>
+                  ))}
+                </View>
+                <TouchableOpacity
+                  style={[styles.editBtn, { borderColor: colors.gold }]}
+                  onPress={() => {
+                    setEditUser(u);
+                    setEditBalance(String(u.balance));
+                    setEditProfit(String(u.totalProfit));
+                  }}
+                >
+                  <Feather name="edit-2" size={14} color={colors.gold} />
+                  <Text style={[styles.editBtnText, { color: colors.gold }]}>تعديل الرصيد</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </>
+        )}
+
+        {/* ───────────── STAKES ───────────── */}
+        {section === "stakes" && (
+          <>
+            <View style={styles.filterRow}>
+              {(["all", "pending", "approved", "cancelled"] as const).map((f) => (
+                <TouchableOpacity
+                  key={f}
+                  style={[styles.filterBtn, stakeFilter === f && { backgroundColor: colors.gold + "33", borderColor: colors.gold }]}
+                  onPress={() => setStakeFilter(f)}
+                >
+                  <Text style={[styles.filterBtnText, { color: stakeFilter === f ? colors.gold : colors.mutedForeground }]}>
+                    {{ all: "الكل", pending: "معلق", approved: "نشط", cancelled: "ملغي" }[f]}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+              الاستثمارات ({filteredStakes.length})
+            </Text>
+
+            {loadingStakes ? (
+              <ActivityIndicator color={colors.gold} style={{ marginVertical: 24 }} />
+            ) : filteredStakes.length === 0 ? (
+              <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Feather name="inbox" size={28} color={colors.mutedForeground} />
+                <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>لا توجد استثمارات</Text>
+              </View>
+            ) : (
+              filteredStakes.map((s) => (
+                <View key={s.id} style={[styles.stakeCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <View style={styles.stakeHeader}>
+                    <StatusBadge status={s.status} />
+                    <Text style={[styles.stakePlan, { color: colors.foreground }]}>{s.planName}</Text>
+                  </View>
+                  <Text style={[styles.stakeUser, { color: colors.mutedForeground }]}>
+                    <Feather name="user" size={12} color={colors.mutedForeground} /> {s.userName}
+                  </Text>
+                  <View style={styles.stakeNumbers}>
+                    <View style={styles.stakeNumItem}>
+                      <Text style={[styles.stakeNumValue, { color: colors.gold }]}>{s.amount.toFixed(2)} {s.currency}</Text>
+                      <Text style={[styles.stakeNumLabel, { color: colors.mutedForeground }]}>المبلغ</Text>
+                    </View>
+                    <View style={styles.stakeNumItem}>
+                      <Text style={[styles.stakeNumValue, { color: "#10B981" }]}>{s.apyRate}%</Text>
+                      <Text style={[styles.stakeNumLabel, { color: colors.mutedForeground }]}>APY</Text>
+                    </View>
+                    <View style={styles.stakeNumItem}>
+                      <Text style={[styles.stakeNumValue, { color: colors.foreground }]}>{s.durationDays} يوم</Text>
+                      <Text style={[styles.stakeNumLabel, { color: colors.mutedForeground }]}>المدة</Text>
+                    </View>
+                    <View style={styles.stakeNumItem}>
+                      <Text style={[styles.stakeNumValue, { color: "#34D399" }]}>{s.expectedProfit.toFixed(2)}</Text>
+                      <Text style={[styles.stakeNumLabel, { color: colors.mutedForeground }]}>الربح المتوقع</Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.stakeDate, { color: colors.mutedForeground }]}>
+                    {new Date(s.createdAt).toLocaleDateString("ar-SA")} — {new Date(s.endDate).toLocaleDateString("ar-SA")}
+                  </Text>
+                </View>
+              ))
+            )}
+          </>
+        )}
+
+        {/* ───────────── SETTINGS ───────────── */}
+        {section === "settings" && (
+          <>
+            <SettingsField
+              label="سعر الذهب (تجاوز CoinGecko)"
+              placeholder="اتركه فارغاً للسعر الحي"
+              value={settingsForm.overrideGoldPrice != null ? String(settingsForm.overrideGoldPrice) : ""}
+              onChangeText={(v) => setSettingsForm((p) => ({ ...p, overrideGoldPrice: v ? Number(v) : null }))}
+              keyboardType="numeric"
+              colors={colors}
+            />
+            <SettingsField
+              label="الحد الأدنى للإيداع ($)"
+              placeholder="50"
+              value={settingsForm.minDeposit != null ? String(settingsForm.minDeposit) : ""}
+              onChangeText={(v) => setSettingsForm((p) => ({ ...p, minDeposit: v ? Number(v) : undefined }))}
+              keyboardType="numeric"
+              colors={colors}
+            />
+            <SettingsField
+              label="محفظة USDT"
+              placeholder="عنوان المحفظة"
+              value={settingsForm.usdtWallet ?? ""}
+              onChangeText={(v) => setSettingsForm((p) => ({ ...p, usdtWallet: v }))}
+              colors={colors}
+            />
+            <SettingsField
+              label="محفظة BTC"
+              placeholder="عنوان المحفظة"
+              value={settingsForm.btcWallet ?? ""}
+              onChangeText={(v) => setSettingsForm((p) => ({ ...p, btcWallet: v }))}
+              colors={colors}
+            />
+            <SettingsField
+              label="محفظة ETH"
+              placeholder="عنوان المحفظة"
+              value={settingsForm.ethWallet ?? ""}
+              onChangeText={(v) => setSettingsForm((p) => ({ ...p, ethWallet: v }))}
+              colors={colors}
+            />
+            <SettingsField
+              label="واتساب الدعم"
+              placeholder="+1234567890"
+              value={settingsForm.supportWhatsapp ?? ""}
+              onChangeText={(v) => setSettingsForm((p) => ({ ...p, supportWhatsapp: v }))}
+              keyboardType="phone-pad"
+              colors={colors}
+            />
+            <SettingsField
+              label="تيليغرام الدعم"
+              placeholder="@handle"
+              value={settingsForm.supportTelegram ?? ""}
+              onChangeText={(v) => setSettingsForm((p) => ({ ...p, supportTelegram: v }))}
+              colors={colors}
+            />
+            <SettingsField
+              label="توكن بوت تيليغرام"
+              placeholder="Bot token"
+              value={settingsForm.telegramBotToken ?? ""}
+              onChangeText={(v) => setSettingsForm((p) => ({ ...p, telegramBotToken: v }))}
+              colors={colors}
+              secureTextEntry
+            />
+            <SettingsField
+              label="معرف تيليغرام للإدارة"
+              placeholder="Admin Telegram ID"
+              value={settingsForm.adminTelegramId ?? ""}
+              onChangeText={(v) => setSettingsForm((p) => ({ ...p, adminTelegramId: v }))}
+              colors={colors}
+            />
+
+            <TouchableOpacity
+              style={[styles.saveBtn, { backgroundColor: colors.gold }, savingSettings && { opacity: 0.6 }]}
+              onPress={handleSaveSettings}
+              disabled={savingSettings}
+            >
+              {savingSettings ? (
+                <ActivityIndicator size="small" color="#000" />
+              ) : (
+                <>
+                  <Feather name="save" size={16} color="#000" />
+                  <Text style={styles.saveBtnText}>حفظ الإعدادات</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </>
+        )}
+
+        <View style={{ height: 120 }} />
+      </ScrollView>
+
+      {/* Edit User Balance Modal */}
+      <Modal visible={editUser !== null} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+              تعديل بيانات {editUser?.fullName}
+            </Text>
+            <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>الرصيد ($)</Text>
+            <TextInput
+              style={[styles.fieldInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+              value={editBalance}
+              onChangeText={setEditBalance}
+              keyboardType="numeric"
+              placeholder="0.00"
+              placeholderTextColor={colors.mutedForeground}
+            />
+            <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>إجمالي الأرباح ($)</Text>
+            <TextInput
+              style={[styles.fieldInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+              value={editProfit}
+              onChangeText={setEditProfit}
+              keyboardType="numeric"
+              placeholder="0.00"
+              placeholderTextColor={colors.mutedForeground}
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: "#EF4444" }]}
+                onPress={() => setEditUser(null)}
+              >
+                <Text style={styles.modalBtnText}>إلغاء</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: colors.gold }, actionLoading === "editUser" && { opacity: 0.6 }]}
+                onPress={handleEditUserSave}
+                disabled={actionLoading === "editUser"}
+              >
+                {actionLoading === "editUser" ? (
+                  <ActivityIndicator size="small" color="#000" />
+                ) : (
+                  <Text style={[styles.modalBtnText, { color: "#000" }]}>حفظ</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+function TxCard({
+  tx, colors, actionLoading, onAction,
+}: {
+  tx: AdminTransaction;
+  colors: ReturnType<typeof useColors>;
+  actionLoading: string | null;
+  onAction: (id: string, action: "approve" | "reject") => void;
+}) {
+  return (
+    <View style={[styles.txCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={styles.txHeader}>
+        <StatusBadge status={tx.status} />
+        <Text style={[styles.txType, { color: colors.foreground }]}>
+          <TypeLabel type={tx.type} />
         </Text>
       </View>
-
-      {/* Stats row */}
-      <View style={styles.statsRow}>
-        <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.statValue, { color: colors.gold }]}>{pending.length}</Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>طلبات معلقة</Text>
-        </View>
-        <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.statValue, { color: colors.foreground }]}>{(transactions ?? []).length}</Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>إجمالي المعاملات</Text>
-        </View>
+      <View style={styles.txDetails}>
+        <Text style={[styles.txAmount, { color: colors.gold }]}>
+          {tx.amount.toLocaleString("ar-SA")} {tx.currency}
+        </Text>
+        <Text style={[styles.txDate, { color: colors.mutedForeground }]}>
+          {new Date(tx.createdAt).toLocaleDateString("ar-SA")}
+        </Text>
       </View>
-
-      {/* Pending section */}
-      <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-        الطلبات المعلقة
-      </Text>
-
-      {isLoading ? (
-        <ActivityIndicator color={colors.gold} style={{ marginVertical: 24 }} />
-      ) : pending.length === 0 ? (
-        <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Feather name="check-circle" size={32} color="#10B981" />
-          <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-            لا توجد طلبات معلقة
-          </Text>
-        </View>
-      ) : (
-        pending.map((tx) => (
-          <View
-            key={tx.id}
-            style={[styles.txCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-          >
-            <View style={styles.txHeader}>
-              <StatusBadge status={tx.status} />
-              <Text style={[styles.txType, { color: colors.foreground }]}>
-                <TypeLabel type={tx.type} />
-              </Text>
-            </View>
-
-            <View style={styles.txDetails}>
-              <Text style={[styles.txAmount, { color: colors.gold }]}>
-                {tx.amount.toLocaleString("ar-SA")} {tx.currency}
-              </Text>
-              <Text style={[styles.txDate, { color: colors.mutedForeground }]}>
-                {new Date(tx.createdAt).toLocaleDateString("ar-SA")}
-              </Text>
-            </View>
-
-            {tx.walletAddress ? (
-              <Text style={[styles.txMeta, { color: colors.mutedForeground }]}>
-                المحفظة: {tx.walletAddress}
-              </Text>
-            ) : null}
-
-            {tx.txHash ? (
-              <Text style={[styles.txMeta, { color: colors.mutedForeground }]}>
-                Hash: {tx.txHash.slice(0, 20)}...
-              </Text>
-            ) : null}
-
-            <View style={styles.actionRow}>
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.approveBtn]}
-                onPress={() => handleAction(tx.id, "approve")}
-                disabled={actionLoading !== null}
-              >
-                {actionLoading === tx.id + "approve" ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <>
-                    <Feather name="check" size={14} color="#fff" />
-                    <Text style={styles.actionBtnText}>قبول</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.rejectBtn]}
-                onPress={() => handleAction(tx.id, "reject")}
-                disabled={actionLoading !== null}
-              >
-                {actionLoading === tx.id + "reject" ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <>
-                    <Feather name="x" size={14} color="#fff" />
-                    <Text style={styles.actionBtnText}>رفض</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        ))
-      )}
-
-      {/* Recent transactions */}
-      <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-        آخر المعاملات
-      </Text>
-
-      {recent.map((tx) => (
-        <View
-          key={tx.id}
-          style={[styles.txRow, { backgroundColor: colors.card, borderColor: colors.border }]}
+      {tx.walletAddress ? <Text style={[styles.txMeta, { color: colors.mutedForeground }]}>المحفظة: {tx.walletAddress}</Text> : null}
+      {tx.txHash ? <Text style={[styles.txMeta, { color: colors.mutedForeground }]}>Hash: {tx.txHash.slice(0, 24)}...</Text> : null}
+      <View style={styles.actionRow}>
+        <TouchableOpacity
+          style={[styles.actionBtn, styles.approveBtn]}
+          onPress={() => onAction(tx.id, "approve")}
+          disabled={actionLoading !== null}
         >
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.txType, { color: colors.foreground }]}>
-              <TypeLabel type={tx.type} />
-              {"  "}
-              <Text style={{ color: colors.gold }}>
-                {tx.amount.toLocaleString("ar-SA")} {tx.currency}
-              </Text>
-            </Text>
-            <Text style={[styles.txDate, { color: colors.mutedForeground }]}>
-              {new Date(tx.createdAt).toLocaleDateString("ar-SA")}
-            </Text>
-          </View>
-          <StatusBadge status={tx.status} />
-        </View>
-      ))}
+          {actionLoading === tx.id + "approve" ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <>
+              <Feather name="check" size={14} color="#fff" />
+              <Text style={styles.actionBtnText}>قبول</Text>
+            </>
+          )}
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.actionBtn, styles.rejectBtn]}
+          onPress={() => onAction(tx.id, "reject")}
+          disabled={actionLoading !== null}
+        >
+          {actionLoading === tx.id + "reject" ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <>
+              <Feather name="x" size={14} color="#fff" />
+              <Text style={styles.actionBtnText}>رفض</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
 
-      <View style={{ height: 100 }} />
-    </ScrollView>
+function SettingsField({
+  label, placeholder, value, onChangeText, keyboardType, colors, secureTextEntry,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChangeText: (v: string) => void;
+  keyboardType?: "default" | "numeric" | "phone-pad" | "email-address";
+  colors: ReturnType<typeof useColors>;
+  secureTextEntry?: boolean;
+}) {
+  return (
+    <View style={styles.settingsField}>
+      <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>{label}</Text>
+      <TextInput
+        style={[styles.fieldInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.card }]}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.mutedForeground}
+        keyboardType={keyboardType ?? "default"}
+        secureTextEntry={secureTextEntry}
+        textAlign="right"
+      />
+    </View>
   );
 }
 
@@ -275,91 +688,82 @@ const styles = StyleSheet.create({
   container: { padding: 16 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
   noAccessText: { fontSize: 16, fontFamily: "Inter_500Medium" },
-  pageHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 20,
-    justifyContent: "flex-end",
-  },
-  pageTitle: { fontSize: 22, fontFamily: "Inter_700Bold" },
-  statsRow: { flexDirection: "row", gap: 12, marginBottom: 24 },
+
+  tabBar: { borderBottomWidth: 1, maxHeight: 60 },
+  tabBarContent: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8 },
+  tab: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 14 },
+  tabLabel: { fontSize: 12, fontFamily: "Inter_500Medium" },
+
+  pageHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 20, justifyContent: "flex-end" },
+  pageTitle: { fontSize: 20, fontFamily: "Inter_700Bold" },
+
+  sectionTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", marginBottom: 12, textAlign: "right" },
+
+  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 24 },
   statCard: {
-    flex: 1,
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: "center",
-    gap: 4,
+    width: "30%", flex: 1, minWidth: "28%", padding: 14, borderRadius: 12, borderWidth: 1,
+    alignItems: "center", gap: 6,
   },
-  statValue: { fontSize: 28, fontFamily: "Inter_700Bold" },
-  statLabel: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  sectionTitle: {
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-    marginBottom: 12,
-    textAlign: "right",
-  },
-  emptyCard: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 32,
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 24,
-  },
+  statValue: { fontSize: 20, fontFamily: "Inter_700Bold" },
+  statLabel: { fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center" },
+
+  emptyCard: { borderRadius: 12, borderWidth: 1, padding: 32, alignItems: "center", gap: 12, marginBottom: 24 },
   emptyText: { fontSize: 14, fontFamily: "Inter_400Regular" },
-  txCard: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 12,
-    gap: 10,
-  },
-  txHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  txDetails: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
+
+  txCard: { borderRadius: 12, borderWidth: 1, padding: 16, marginBottom: 12, gap: 10 },
+  txHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  txDetails: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   txType: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
   txAmount: { fontSize: 18, fontFamily: "Inter_700Bold" },
   txDate: { fontSize: 12, fontFamily: "Inter_400Regular" },
   txMeta: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  txRow: { flexDirection: "row", alignItems: "center", padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 8, gap: 10 },
   actionRow: { flexDirection: "row", gap: 10, marginTop: 4 },
-  actionBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
+  actionBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, borderRadius: 8 },
   approveBtn: { backgroundColor: "#10B981" },
   rejectBtn: { backgroundColor: "#EF4444" },
-  actionBtnText: {
-    color: "#fff",
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 14,
-  },
-  badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
+  actionBtnText: { color: "#fff", fontFamily: "Inter_600SemiBold", fontSize: 14 },
+
+  userCard: { borderRadius: 12, borderWidth: 1, padding: 16, marginBottom: 12, gap: 12 },
+  userHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
+  userAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  userAvatarText: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  userName: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  userPhone: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  userStats: { flexDirection: "row", gap: 8 },
+  userStatItem: { flex: 1, alignItems: "center", gap: 2 },
+  userStatValue: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  userStatLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  editBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 10, borderRadius: 8, borderWidth: 1 },
+  editBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+
+  filterRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
+  filterBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: "transparent", alignItems: "center" },
+  filterBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+
+  stakeCard: { borderRadius: 12, borderWidth: 1, padding: 16, marginBottom: 12, gap: 10 },
+  stakeHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  stakePlan: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  stakeUser: { fontSize: 13, fontFamily: "Inter_400Regular" },
+  stakeNumbers: { flexDirection: "row", gap: 8 },
+  stakeNumItem: { flex: 1, alignItems: "center", gap: 2 },
+  stakeNumValue: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  stakeNumLabel: { fontSize: 10, fontFamily: "Inter_400Regular" },
+  stakeDate: { fontSize: 11, fontFamily: "Inter_400Regular" },
+
+  settingsField: { marginBottom: 16 },
+  fieldLabel: { fontSize: 12, fontFamily: "Inter_500Medium", marginBottom: 6, textAlign: "right" },
+  fieldInput: { borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 14, fontFamily: "Inter_400Regular" },
+  saveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14, borderRadius: 10, marginTop: 8 },
+  saveBtnText: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#000" },
+
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
   badgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  txRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 8,
-    gap: 10,
-  },
+
+  modalOverlay: { flex: 1, backgroundColor: "#00000099", alignItems: "center", justifyContent: "center" },
+  modalBox: { width: "85%", borderRadius: 16, borderWidth: 1, padding: 24, gap: 12 },
+  modalTitle: { fontSize: 17, fontFamily: "Inter_700Bold", textAlign: "right", marginBottom: 8 },
+  modalActions: { flexDirection: "row", gap: 12, marginTop: 8 },
+  modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: "center" },
+  modalBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
 });
