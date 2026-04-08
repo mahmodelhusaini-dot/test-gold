@@ -70,9 +70,11 @@ router.get("/stakes", async (req, res) => {
   }
 
   try {
+    // Avoid FK join with staking_plans (FK may not exist in DB).
+    // Plan info is stored in transaction metadata at creation time.
     const { data, error } = await supabase
       .from("transactions")
-      .select("*, staking_plans(*)")
+      .select("*")
       .eq("user_id", userId)
       .eq("type", "stake")
       .order("created_at", { ascending: false });
@@ -83,13 +85,9 @@ router.get("/stakes", async (req, res) => {
     }
 
     const stakes = (data || []).map((t) => {
-      const plan = t.staking_plans as {
-        duration_days: number;
-        apy_rate: number;
-        name: string;
-      } | null;
-      const durationDays = plan?.duration_days ?? 30;
-      const apyRate = plan?.apy_rate ?? 0;
+      const meta = (t.metadata as Record<string, unknown>) || {};
+      const durationDays = Number(meta.duration_days) || 30;
+      const apyRate = Number(meta.apy_rate) || 0;
       const startDate = new Date(t.created_at);
       const endDate = new Date(startDate);
       endDate.setDate(endDate.getDate() + durationDays);
@@ -108,7 +106,7 @@ router.get("/stakes", async (req, res) => {
         id: t.id,
         userId: t.user_id,
         planId: t.metadata?.plan_id || "",
-        planName: plan?.name || (t.metadata?.plan_name as string) || "",
+        planName: (meta.plan_name as string) || "",
         amount: t.amount,
         expectedProfit,
         apyRate,
@@ -241,7 +239,7 @@ router.post("/stakes/:id/cancel", async (req, res) => {
   try {
     const { data: transaction, error } = await supabase
       .from("transactions")
-      .select("*, staking_plans(*)")
+      .select("*")
       .eq("id", id)
       .eq("user_id", userId)
       .eq("type", "stake")
@@ -281,21 +279,16 @@ router.post("/stakes/:id/cancel", async (req, res) => {
         .eq("id", userId);
     }
 
-    const plan = transaction.staking_plans as {
-      name: string;
-      apy_rate: number;
-      duration_days: number;
-    } | null;
-
+    const cancelMeta = (transaction.metadata as Record<string, unknown>) || {};
     return res.json({
       id: transaction.id,
       userId,
-      planId: (transaction.metadata?.plan_id as string) || "",
-      planName: plan?.name || "",
+      planId: (cancelMeta.plan_id as string) || "",
+      planName: (cancelMeta.plan_name as string) || "",
       amount: transaction.amount,
       expectedProfit: 0,
-      apyRate: plan?.apy_rate ?? 0,
-      durationDays: plan?.duration_days ?? 30,
+      apyRate: Number(cancelMeta.apy_rate) || 0,
+      durationDays: Number(cancelMeta.duration_days) || 30,
       status: "cancelled",
       startDate: transaction.created_at,
       endDate: transaction.created_at,
