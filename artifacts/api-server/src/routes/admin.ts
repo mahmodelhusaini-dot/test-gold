@@ -315,41 +315,4 @@ router.post("/admin/distribute-profits", async (req, res) => {
   }
 });
 
-// ── Approve a pending stake ──────────────────────────────────────────────────
-router.post("/admin/stakes/:id/approve", async (req, res) => {
-  const adminId = await requireAdmin(req.headers.authorization);
-  if (!adminId) return res.status(403).json({ error: "Forbidden" });
-
-  const { id } = req.params;
-
-  try {
-    const { data: stake, error: fetchErr } = await supabase
-      .from("transactions")
-      .select("*")
-      .eq("id", id)
-      .eq("type", "stake")
-      .eq("status", "pending")
-      .single();
-
-    if (fetchErr || !stake) {
-      return res.status(404).json({ error: "Pending stake not found" });
-    }
-
-    const { error: updateErr } = await supabase
-      .from("transactions")
-      .update({ status: "approved" })
-      .eq("id", id)
-      .eq("status", "pending");
-
-    if (updateErr) {
-      return res.status(500).json({ error: "Failed to approve stake" });
-    }
-
-    return res.json({ success: true, id });
-  } catch (err) {
-    req.log.error({ err }, "Admin approve stake error");
-    return res.status(500).json({ error: "Internal server error" });
-  }
-});
-
 export default router;

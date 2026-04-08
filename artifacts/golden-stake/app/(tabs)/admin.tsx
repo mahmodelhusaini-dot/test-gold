@@ -517,34 +517,6 @@ export default function AdminScreen() {
                   <Text style={[styles.stakeDate, { color: colors.mutedForeground }]}>
                     {new Date(s.createdAt).toLocaleDateString("ar-SA")} — {new Date(s.endDate).toLocaleDateString("ar-SA")}
                   </Text>
-                  {s.status === "pending" && (
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.approveBtn, { marginTop: 8 }]}
-                      disabled={!!actionLoading[s.id]}
-                      onPress={async () => {
-                        setActionLoading((p) => ({ ...p, [s.id]: true }));
-                        try {
-                          const r = await fetch(`${base}/api/admin/stakes/${s.id}/approve`, {
-                            method: "POST",
-                            headers: authHeaders(),
-                          });
-                          if (!r.ok) throw new Error("فشل تفعيل الاستثمار");
-                          Alert.alert("تم", "تم تفعيل الاستثمار بنجاح");
-                          refetchStakes();
-                        } catch (err) {
-                          Alert.alert("خطأ", err instanceof Error ? err.message : "فشل");
-                        } finally {
-                          setActionLoading((p) => ({ ...p, [s.id]: false }));
-                        }
-                      }}
-                    >
-                      {actionLoading[s.id]
-                        ? <ActivityIndicator size="small" color="#fff" />
-                        : <Feather name="check" size={14} color="#fff" />
-                      }
-                      <Text style={styles.actionBtnText}>تفعيل الاستثمار</Text>
-                    </TouchableOpacity>
-                  )}
                 </View>
               ))
             )}
