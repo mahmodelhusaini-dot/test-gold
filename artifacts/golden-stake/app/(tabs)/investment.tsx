@@ -32,7 +32,7 @@ import {
 export default function InvestmentScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, isLoading: authLoading } = useAuth();
 
   const [investTab, setInvestTab] = useState<"plans" | "myStakes">("plans");
   const [selectedPlan, setSelectedPlan] = useState<StakingPlan | null>(null);
@@ -43,10 +43,10 @@ export default function InvestmentScreen() {
   const [cancelStakeId, setCancelStakeId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) {
+    if (!authLoading && !user) {
       router.replace("/auth/login");
     }
-  }, [user]);
+  }, [user, authLoading]);
 
   const {
     data: plans,

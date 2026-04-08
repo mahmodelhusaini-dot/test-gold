@@ -68,13 +68,13 @@ export default function RegisterScreen() {
           }),
         },
       );
-      const data = await response.json() as { token?: string; user?: Parameters<typeof login>[1]; error?: string };
+      const data = await response.json() as { token?: string; refreshToken?: string; user?: Parameters<typeof login>[1]; error?: string };
       if (!response.ok) {
         Alert.alert("خطأ", data.error || "فشل إنشاء الحساب");
         return;
       }
       if (data.token && data.user) {
-        await login(data.token, data.user);
+        await login(data.token, data.user, data.refreshToken);
         router.replace("/(tabs)");
       }
     } catch {

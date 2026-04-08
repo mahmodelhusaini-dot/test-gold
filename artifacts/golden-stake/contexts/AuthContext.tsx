@@ -6,7 +6,9 @@ import React, {
   ReactNode,
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { setBaseUrl, setAuthTokenGetter } from "@workspace/api-client-react";
+import { setAuthTokenGetter } from "@workspace/api-client-react";
+
+const API_BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
 interface Profile {
   id: string;
@@ -27,7 +29,7 @@ interface AuthContextType {
   user: Profile | null;
   token: string | null;
   isLoading: boolean;
-  login: (token: string, user: Profile) => Promise<void>;
+  login: (token: string, user: Profile, refreshToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (user: Profile) => void;
 }
@@ -47,38 +49,83 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    loadAuthState();
+    restoreSession();
   }, []);
 
-  async function loadAuthState() {
+  async function restoreSession() {
     try {
       const storedToken = await AsyncStorage.getItem("auth_token");
       const storedUser = await AsyncStorage.getItem("auth_user");
+      const storedRefresh = await AsyncStorage.getItem("auth_refresh_token");
 
-      if (storedToken && storedUser) {
-        const parsedUser = JSON.parse(storedUser) as Profile;
-        if (parsedUser.isAdmin === undefined) parsedUser.isAdmin = false;
+      if (!storedToken || !storedUser) {
+        return;
+      }
+
+      const parsedUser = JSON.parse(storedUser) as Profile;
+      if (parsedUser.isAdmin === undefined) parsedUser.isAdmin = false;
+
+      // Try to refresh the access token if we have a refresh token
+      if (storedRefresh) {
+        try {
+          const resp = await fetch(`${API_BASE}/api/auth/refresh`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ refreshToken: storedRefresh }),
+          });
+          if (resp.ok) {
+            const data = await resp.json() as { token: string; refreshToken: string };
+            // Persist fresh tokens
+            await AsyncStorage.setItem("auth_token", data.token);
+            if (data.refreshToken) {
+              await AsyncStorage.setItem("auth_refresh_token", data.refreshToken);
+            }
+            setToken(data.token);
+            setUser(parsedUser);
+            setAuthTokenGetter(() => data.token);
+            return;
+          }
+          // Refresh failed (expired) → clear storage below
+        } catch {
+          // Network error — fall through and use stored token optimistically
+          setToken(storedToken);
+          setUser(parsedUser);
+          setAuthTokenGetter(() => storedToken);
+          return;
+        }
+      }
+
+      // No refresh token OR refresh failed → use stored access token as-is
+      // (will fail on first API call if expired, handled per-screen)
+      if (storedRefresh) {
+        // Refresh was attempted and failed → session expired, clear everything
+        await AsyncStorage.multiRemove(["auth_token", "auth_user", "auth_refresh_token"]);
+      } else {
+        // No refresh token, still try stored access token
         setToken(storedToken);
         setUser(parsedUser);
         setAuthTokenGetter(() => storedToken);
       }
     } catch {
+      // Ignore storage errors
     } finally {
       setIsLoading(false);
     }
   }
 
-  async function login(newToken: string, newUser: Profile) {
+  async function login(newToken: string, newUser: Profile, refreshToken?: string) {
     await AsyncStorage.setItem("auth_token", newToken);
     await AsyncStorage.setItem("auth_user", JSON.stringify(newUser));
+    if (refreshToken) {
+      await AsyncStorage.setItem("auth_refresh_token", refreshToken);
+    }
     setToken(newToken);
     setUser(newUser);
     setAuthTokenGetter(() => newToken);
   }
 
   async function logout() {
-    await AsyncStorage.removeItem("auth_token");
-    await AsyncStorage.removeItem("auth_user");
+    await AsyncStorage.multiRemove(["auth_token", "auth_user", "auth_refresh_token"]);
     setToken(null);
     setUser(null);
     setAuthTokenGetter(() => null);
@@ -90,9 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider
-      value={{ user, token, isLoading, login, logout, updateUser }}
-    >
+    <AuthContext.Provider value={{ user, token, isLoading, login, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

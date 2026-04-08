@@ -37,7 +37,7 @@ const CURRENCIES = ["USDT", "BTC", "ETH", "GOLD"];
 export default function WalletScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
 
   const [showDeposit, setShowDeposit] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
@@ -51,8 +51,8 @@ export default function WalletScreen() {
   const [withdrawCurrency, setWithdrawCurrency] = useState("USDT");
 
   useEffect(() => {
-    if (!user) router.replace("/auth/login");
-  }, [user]);
+    if (!authLoading && !user) router.replace("/auth/login");
+  }, [user, authLoading]);
 
   const { data: transactions, isLoading, refetch } = useGetTransactions({
     query: { enabled: !!user, queryKey: getGetTransactionsQueryKey() },

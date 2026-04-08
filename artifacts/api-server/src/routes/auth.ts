@@ -125,6 +125,7 @@ router.post("/register", async (req, res) => {
     }
 
     const token = authData.session?.access_token || "";
+    const refreshToken = authData.session?.refresh_token || "";
 
     const profile = {
       id: authData.user.id,
@@ -141,7 +142,7 @@ router.post("/register", async (req, res) => {
       createdAt: authData.user.created_at,
     };
 
-    return res.json({ token, user: profile });
+    return res.json({ token, refreshToken, user: profile });
   } catch (err) {
     req.log.error({ err }, "Register error");
     return res.status(500).json({ error: "Internal server error" });
@@ -211,9 +212,33 @@ router.post("/login", async (req, res) => {
       createdAt: profileData.created_at,
     };
 
-    return res.json({ token: data.session.access_token, user: profile });
+    return res.json({
+      token: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+      user: profile,
+    });
   } catch (err) {
     req.log.error({ err }, "Login error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/refresh", async (req, res) => {
+  const { refreshToken } = req.body as { refreshToken?: string };
+  if (!refreshToken) {
+    return res.status(400).json({ error: "refreshToken required" });
+  }
+  try {
+    const { data, error } = await supabaseAuth.auth.refreshSession({ refresh_token: refreshToken });
+    if (error || !data.session || !data.user) {
+      return res.status(401).json({ error: "Session expired. Please log in again." });
+    }
+    return res.json({
+      token: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Token refresh error");
     return res.status(500).json({ error: "Internal server error" });
   }
 });

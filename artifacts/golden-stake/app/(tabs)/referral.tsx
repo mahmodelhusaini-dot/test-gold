@@ -27,11 +27,11 @@ import {
 export default function ReferralScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
 
   useEffect(() => {
-    if (!user) router.replace("/auth/login");
-  }, [user]);
+    if (!authLoading && !user) router.replace("/auth/login");
+  }, [user, authLoading]);
 
   const {
     data: referralInfo,

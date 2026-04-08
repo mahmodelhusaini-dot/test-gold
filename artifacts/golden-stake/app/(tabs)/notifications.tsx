@@ -39,11 +39,11 @@ const TYPE_COLORS_MAP = {
 export default function NotificationsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
 
   useEffect(() => {
-    if (!user) router.replace("/auth/login");
-  }, [user]);
+    if (!authLoading && !user) router.replace("/auth/login");
+  }, [user, authLoading]);
 
   const {
     data: notifications,
