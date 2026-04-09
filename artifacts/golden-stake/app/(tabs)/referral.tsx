@@ -44,26 +44,28 @@ export default function ReferralScreen() {
   function copyCode() {
     if (referralInfo?.referralCode) {
       Clipboard.setString(referralInfo.referralCode);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (Platform.OS !== "web") {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
     }
   }
 
   function shareOnWhatsApp() {
     if (!referralInfo?.referralCode) return;
     const message = `انضم إلى Golden Stake - منصة الاستثمار الذهبي واستخدم كود الإحالة ${referralInfo.referralCode} للحصول على مكافأة +1% على أرباحك! 🌟\n\nسجل الآن وابدأ استثمارك المربح.`;
-    Linking.openURL(
-      `https://wa.me/?text=${encodeURIComponent(message)}`,
-    );
+    Linking.openURL(`https://wa.me/?text=${encodeURIComponent(message)}`);
   }
+
+  const pendingCommission = referralInfo?.pendingCommission ?? 0;
+  const paidCommission = referralInfo?.paidCommission ?? 0;
+  const totalReferrals = referralInfo?.totalReferrals ?? 0;
 
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={[
         styles.content,
-        {
-          paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 90,
-        },
+        { paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 90 },
       ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
@@ -78,15 +80,9 @@ export default function ReferralScreen() {
         برنامج الإحالة
       </Text>
 
-      <View
-        style={[
-          styles.infoCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        <Text style={[styles.infoTitle, { color: colors.gold }]}>
-          كيف يعمل البرنامج؟
-        </Text>
+      {/* ── How it works ── */}
+      <View style={[styles.infoCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <Text style={[styles.infoTitle, { color: colors.gold }]}>كيف يعمل البرنامج؟</Text>
         <View style={styles.infoRow}>
           <View style={[styles.infoBadge, { backgroundColor: "rgba(34,197,94,0.15)" }]}>
             <Text style={[styles.infoBadgeText, { color: colors.success }]}>+1%</Text>
@@ -105,12 +101,8 @@ export default function ReferralScreen() {
         </View>
       </View>
 
-      <View
-        style={[
-          styles.codeCard,
-          { backgroundColor: colors.surface, borderColor: colors.gold },
-        ]}
-      >
+      {/* ── Referral Code ── */}
+      <View style={[styles.codeCard, { backgroundColor: colors.surface, borderColor: colors.gold }]}>
         <Text style={[styles.codeLabel, { color: colors.mutedForeground }]}>
           كود الإحالة الخاص بك
         </Text>
@@ -135,106 +127,136 @@ export default function ReferralScreen() {
             testID="whatsapp-share-button"
           >
             <Feather name="share-2" size={16} color="#ffffff" />
-            <Text style={[styles.actionText, { color: "#ffffff" }]}>
-              مشاركة عبر واتساب
-            </Text>
+            <Text style={[styles.actionText, { color: "#ffffff" }]}>مشاركة عبر واتساب</Text>
           </TouchableOpacity>
         </View>
       </View>
 
+      {/* ── Stats Row ── */}
       <View style={styles.statsRow}>
-        <View
-          style={[
-            styles.statBox,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.statValue, { color: colors.gold }]}>
-            {referralInfo?.totalReferrals || 0}
-          </Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>
-            إجمالي الإحالات
+        <View style={[styles.statBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.statValue, { color: colors.gold }]}>{totalReferrals}</Text>
+          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>إجمالي الإحالات</Text>
+        </View>
+
+        {/* Pending Commission */}
+        <View style={[styles.statBox, styles.statBoxHighlight, { backgroundColor: colors.card, borderColor: "#F59E0B" }]}>
+          <View style={styles.statIconRow}>
+            <Feather name="clock" size={13} color="#F59E0B" />
+            <Text style={[styles.statValue, { color: "#F59E0B" }]}>
+              ${pendingCommission.toFixed(2)}
+            </Text>
+          </View>
+          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>عمولة معلقة</Text>
+          <Text style={[styles.statHint, { color: colors.mutedForeground }]}>
+            عند اكتمال الخطة تُضاف لرصيدك
           </Text>
         </View>
-        <View
-          style={[
-            styles.statBox,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.statValue, { color: colors.warning }]}>
-            ${(referralInfo?.pendingCommission || 0).toFixed(2)}
-          </Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>
-            عمولة معلقة
-          </Text>
-        </View>
-        <View
-          style={[
-            styles.statBox,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.statValue, { color: colors.success }]}>
-            ${(referralInfo?.paidCommission || 0).toFixed(2)}
-          </Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>
-            عمولة مدفوعة
+
+        {/* Paid Commission */}
+        <View style={[styles.statBox, styles.statBoxHighlight, { backgroundColor: colors.card, borderColor: colors.success }]}>
+          <View style={styles.statIconRow}>
+            <Feather name="check-circle" size={13} color={colors.success} />
+            <Text style={[styles.statValue, { color: colors.success }]}>
+              ${paidCommission.toFixed(2)}
+            </Text>
+          </View>
+          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>عمولة مدفوعة</Text>
+          <Text style={[styles.statHint, { color: colors.mutedForeground }]}>
+            مُضافة لرصيدك فعلاً
           </Text>
         </View>
       </View>
 
-      <Text style={[styles.teamTitle, { color: colors.foreground }]}>
-        فريقي
-      </Text>
+      {/* ── Commission Status Legend ── */}
+      <View style={[styles.legendCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={styles.legendRow}>
+          <Feather name="clock" size={14} color="#F59E0B" />
+          <Text style={[styles.legendText, { color: colors.foreground }]}>
+            <Text style={{ color: "#F59E0B", fontFamily: "Inter_600SemiBold" }}>معلقة: </Text>
+            صديقك يستثمر حالياً — ستُضاف العمولة لرصيدك عند انتهاء الخطة
+          </Text>
+        </View>
+        <View style={[styles.legendDivider, { backgroundColor: colors.border }]} />
+        <View style={styles.legendRow}>
+          <Feather name="check-circle" size={14} color={colors.success} />
+          <Text style={[styles.legendText, { color: colors.foreground }]}>
+            <Text style={{ color: colors.success, fontFamily: "Inter_600SemiBold" }}>مدفوعة: </Text>
+            خطة صديقك اكتملت وتمّت إضافة عمولتك لرصيدك
+          </Text>
+        </View>
+      </View>
+
+      {/* ── Team List ── */}
+      <Text style={[styles.teamTitle, { color: colors.foreground }]}>فريقي</Text>
 
       {isLoading ? (
-        <ActivityIndicator color={colors.gold} />
+        <ActivityIndicator color={colors.gold} style={{ marginVertical: 24 }} />
       ) : (referralInfo?.team || []).length === 0 ? (
-        <View
-          style={[
-            styles.emptyTeam,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
+        <View style={[styles.emptyTeam, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Feather name="users" size={36} color={colors.mutedForeground} />
-          <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-            لا أعضاء في فريقك بعد
-          </Text>
+          <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>لا أعضاء في فريقك بعد</Text>
           <Text style={[styles.emptySubText, { color: colors.mutedForeground }]}>
             شارك كودك لبدء بناء فريقك
           </Text>
         </View>
       ) : (
-        <View style={styles.teamList}>
-          <View style={[styles.tableHeader, { borderBottomColor: colors.border }]}>
-            <Text style={[styles.tableHeaderText, { color: colors.mutedForeground }]}>
-              العمولة
-            </Text>
-            <Text style={[styles.tableHeaderText, { color: colors.mutedForeground }]}>
-              مستثمر
-            </Text>
-            <Text style={[styles.tableHeaderText, { color: colors.mutedForeground }]}>
-              الاسم
-            </Text>
+        <View style={[styles.teamList, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {/* Table Header */}
+          <View style={[styles.tableHeader, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
+            <Text style={[styles.thText, { color: colors.mutedForeground }]}>الاسم</Text>
+            <Text style={[styles.thText, { color: "#F59E0B" }]}>معلقة</Text>
+            <Text style={[styles.thText, { color: colors.success }]}>مدفوعة</Text>
           </View>
-          {(referralInfo?.team || []).map((member: ReferralMember) => (
+
+          {(referralInfo?.team || []).map((member: ReferralMember, idx: number) => (
             <View
               key={member.id}
               style={[
                 styles.teamRow,
-                { borderBottomColor: colors.border },
+                {
+                  borderBottomColor: colors.border,
+                  borderBottomWidth: idx < (referralInfo?.team?.length ?? 0) - 1 ? 1 : 0,
+                },
               ]}
             >
-              <Text style={[styles.teamCommission, { color: colors.success }]}>
-                ${member.commission.toFixed(2)}
-              </Text>
-              <Text style={[styles.teamInvested, { color: colors.foreground }]}>
-                ${member.totalInvested.toLocaleString("en")}
-              </Text>
-              <Text style={[styles.teamName, { color: colors.foreground }]}>
-                {member.fullName}
-              </Text>
+              {/* Name + invested */}
+              <View style={styles.memberInfo}>
+                <Text style={[styles.memberName, { color: colors.foreground }]} numberOfLines={1}>
+                  {member.fullName}
+                </Text>
+                <Text style={[styles.memberInvested, { color: colors.mutedForeground }]}>
+                  مستثمر: ${member.totalInvested.toLocaleString("en")}
+                </Text>
+              </View>
+
+              {/* Pending commission */}
+              <View style={styles.commissionCell}>
+                {member.pendingCommission > 0 ? (
+                  <View style={styles.commBadge}>
+                    <Feather name="clock" size={10} color="#F59E0B" />
+                    <Text style={[styles.commValue, { color: "#F59E0B" }]}>
+                      ${member.pendingCommission.toFixed(2)}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={[styles.commNone, { color: colors.mutedForeground }]}>—</Text>
+                )}
+              </View>
+
+              {/* Paid commission */}
+              <View style={styles.commissionCell}>
+                {member.earnedCommission > 0 ? (
+                  <View style={styles.commBadge}>
+                    <Feather name="check" size={10} color={colors.success} />
+                    <Text style={[styles.commValue, { color: colors.success }]}>
+                      ${member.earnedCommission.toFixed(2)}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={[styles.commNone, { color: colors.mutedForeground }]}>—</Text>
+                )}
+              </View>
             </View>
           ))}
         </View>
@@ -245,12 +267,14 @@ export default function ReferralScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 20, gap: 20 },
+  content: { padding: 20, gap: 18 },
   pageTitle: {
     fontSize: 26,
     fontFamily: "Inter_700Bold",
     textAlign: "right",
   },
+
+  // Info card
   infoCard: {
     borderRadius: 16,
     borderWidth: 1,
@@ -286,6 +310,8 @@ const styles = StyleSheet.create({
     textAlign: "right",
     lineHeight: 20,
   },
+
+  // Code card
   codeCard: {
     borderRadius: 20,
     borderWidth: 2,
@@ -321,27 +347,68 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_600SemiBold",
   },
+
+  // Stats
   statsRow: {
     flexDirection: "row",
-    gap: 10,
+    gap: 8,
   },
   statBox: {
     flex: 1,
     borderRadius: 14,
     borderWidth: 1,
-    padding: 14,
+    padding: 12,
+    alignItems: "center",
+    gap: 4,
+  },
+  statBoxHighlight: {
+    borderWidth: 1.5,
+  },
+  statIconRow: {
+    flexDirection: "row",
     alignItems: "center",
     gap: 4,
   },
   statValue: {
-    fontSize: 20,
+    fontSize: 16,
     fontFamily: "Inter_700Bold",
   },
   statLabel: {
-    fontSize: 11,
-    fontFamily: "Inter_400Regular",
+    fontSize: 10,
+    fontFamily: "Inter_500Medium",
     textAlign: "center",
   },
+  statHint: {
+    fontSize: 9,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+    lineHeight: 12,
+  },
+
+  // Legend
+  legendCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+    gap: 10,
+  },
+  legendRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  legendDivider: {
+    height: 1,
+  },
+  legendText: {
+    flex: 1,
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    textAlign: "right",
+    lineHeight: 19,
+  },
+
+  // Team
   teamTitle: {
     fontSize: 20,
     fontFamily: "Inter_700Bold",
@@ -365,42 +432,56 @@ const styles = StyleSheet.create({
   },
   teamList: {
     borderRadius: 16,
+    borderWidth: 1,
     overflow: "hidden",
   },
   tableHeader: {
     flexDirection: "row",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     borderBottomWidth: 1,
   },
-  tableHeaderText: {
+  thText: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 12,
     fontFamily: "Inter_600SemiBold",
     textAlign: "center",
   },
   teamRow: {
     flexDirection: "row",
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: "center",
   },
-  teamName: {
-    flex: 1,
-    fontSize: 14,
-    fontFamily: "Inter_500Medium",
-    textAlign: "center",
+  memberInfo: {
+    flex: 1.4,
+    alignItems: "flex-end",
+    gap: 2,
   },
-  teamInvested: {
-    flex: 1,
-    fontSize: 14,
-    fontFamily: "Inter_500Medium",
-    textAlign: "center",
-  },
-  teamCommission: {
-    flex: 1,
-    fontSize: 14,
+  memberName: {
+    fontSize: 13,
     fontFamily: "Inter_600SemiBold",
-    textAlign: "center",
+    textAlign: "right",
+  },
+  memberInvested: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+  },
+  commissionCell: {
+    flex: 1,
+    alignItems: "center",
+  },
+  commBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  commValue: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  commNone: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
   },
 });

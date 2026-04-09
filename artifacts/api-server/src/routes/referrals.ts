@@ -9,7 +9,6 @@ function generateReferralCode(): string {
 }
 
 async function ensureReferralCode(userId: string): Promise<string> {
-  // Try up to 5 unique codes
   for (let i = 0; i < 5; i++) {
     const code = generateReferralCode();
     const { data: existing } = await supabase
@@ -22,7 +21,6 @@ async function ensureReferralCode(userId: string): Promise<string> {
       return code;
     }
   }
-  // Fallback: userId prefix (always unique)
   const fallback = userId.replace(/-/g, "").substring(0, 6).toUpperCase();
   await supabase.from("profiles").update({ referral_code: fallback }).eq("id", userId);
   return fallback;
@@ -35,14 +33,16 @@ router.get("/referrals", async (req, res) => {
   }
 
   try {
-    // Read referral commission rate from settings (default 10%)
+    // ── Commission rate ───────────────────────────────────────────────────
     const { data: settings } = await supabase
       .from("system_settings")
       .select("referral_commission_rate")
       .limit(1)
       .maybeSingle();
-    const commissionRate = Number((settings as Record<string, unknown> | null)?.referral_commission_rate ?? 10) / 100;
+    const commissionRate =
+      Number((settings as Record<string, unknown> | null)?.referral_commission_rate ?? 10) / 100;
 
+    // ── Referrer's own profile / code ─────────────────────────────────────
     const { data: profile } = await supabase
       .from("profiles")
       .select("referral_code")
@@ -53,54 +53,66 @@ router.get("/referrals", async (req, res) => {
       return res.status(404).json({ error: "Profile not found" });
     }
 
-    // Backfill: auto-generate a referral code for users who don't have one
     if (!profile.referral_code) {
       profile.referral_code = await ensureReferralCode(userId);
     }
 
+    // ── Actual PAID commissions (from real commission transactions) ────────
+    // These are the amounts that were already added to the referrer's balance
+    // by the profit distributor when a referred user's stake completed.
+    const { data: commissionTxs } = await supabase
+      .from("transactions")
+      .select("amount, metadata")
+      .eq("user_id", userId)
+      .eq("type", "commission")
+      .eq("status", "approved");
+
+    const totalPaidCommission = (commissionTxs || []).reduce(
+      (sum, tx) => sum + Number(tx.amount),
+      0,
+    );
+
+    // Build a set of stake IDs that have already been paid to quickly look up per-member
+    const paidStakeIds = new Set(
+      (commissionTxs || [])
+        .map((tx) => (tx.metadata as Record<string, unknown> | null)?.stake_id as string)
+        .filter(Boolean),
+    );
+
+    // ── Referred users ────────────────────────────────────────────────────
     const { data: referrals } = await supabase
       .from("profiles")
       .select("id, full_name, created_at, total_invested")
       .eq("referred_by", userId);
 
-    const now = new Date();
-
     const referralTeam = await Promise.all(
       (referrals || []).map(async (r) => {
         const { data: stakeTransactions } = await supabase
           .from("transactions")
-          .select("id, amount, status, created_at, metadata, plan_id, staking_plans(duration_days, apy_rate)")
+          .select("id, amount, status, created_at, metadata")
           .eq("user_id", r.id)
           .eq("type", "stake")
-          .neq("status", "cancelled")
-          .neq("status", "rejected");
+          .not("status", "in", '("cancelled","rejected")');
 
-        let earnedCommission = 0;
         let pendingCommission = 0;
+        let earnedCommission = 0;
 
         for (const tx of stakeTransactions || []) {
-          const plan = tx.staking_plans as unknown as { duration_days: number; apy_rate: number } | null;
-          const durationDays = plan?.duration_days ?? (tx.metadata?.duration_days as number) ?? 30;
-          const apyRate = plan?.apy_rate ?? (tx.metadata?.apy_rate as number) ?? 0;
-          const principal = tx.amount;
+          const meta = (tx.metadata as Record<string, unknown>) || {};
+          const durationDays = Number(meta.duration_days) || 30;
+          const apyRate = Number(meta.apy_rate) || 0;
+          const principal = Number(tx.amount) || 0;
           const expectedProfit = (principal * apyRate * durationDays) / (365 * 100);
+          const commission = parseFloat((expectedProfit * commissionRate).toFixed(2));
 
-          const startDate = new Date(tx.created_at);
-          const endDate = new Date(startDate);
-          endDate.setDate(endDate.getDate() + durationDays);
-
-          const isApproved = tx.status === "approved";
-          const isCycleComplete = now >= endDate;
-
-          // Commission is a platform bonus to the referrer — not deducted from the investor.
-          // Earned only when the plan cycle is fully complete.
-          if (isApproved && isCycleComplete) {
-            earnedCommission += expectedProfit * commissionRate;
-          } else if (isApproved && !isCycleComplete) {
-            pendingCommission += expectedProfit * commissionRate;
-          } else if (tx.status === "pending") {
-            pendingCommission += expectedProfit * commissionRate;
+          if (tx.status === "completed") {
+            // Investment finished — commission was/will be paid out
+            earnedCommission += commission;
+          } else if (tx.status === "approved") {
+            // Investment still active — commission not yet credited
+            pendingCommission += commission;
           }
+          // pending / cancelled / rejected → skip
         }
 
         return {
@@ -108,7 +120,7 @@ router.get("/referrals", async (req, res) => {
           fullName: r.full_name || "Unknown",
           joinedAt: r.created_at,
           totalInvested: r.total_invested || 0,
-          commission: pendingCommission + earnedCommission,
+          commission: earnedCommission + pendingCommission,
           earnedCommission,
           pendingCommission,
         };
@@ -120,16 +132,14 @@ router.get("/referrals", async (req, res) => {
       (sum, m) => sum + m.pendingCommission,
       0,
     );
-    const totalEarnedCommission = referralTeam.reduce(
-      (sum, m) => sum + m.earnedCommission,
-      0,
-    );
 
     return res.json({
       referralCode: profile.referral_code,
       totalReferrals,
-      pendingCommission: totalPendingCommission,
-      paidCommission: totalEarnedCommission,
+      // Pending = calculated from active (approved) stakes — NOT yet in balance
+      pendingCommission: parseFloat(totalPendingCommission.toFixed(2)),
+      // Paid = actual commission transactions credited to referrer's balance
+      paidCommission: parseFloat(totalPaidCommission.toFixed(2)),
       team: referralTeam,
     });
   } catch (err) {
