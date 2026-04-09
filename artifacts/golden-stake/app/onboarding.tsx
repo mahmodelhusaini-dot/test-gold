@@ -2,19 +2,18 @@ import React, { useRef, useState } from "react";
 import {
   Animated,
   Dimensions,
-  FlatList,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
-  ViewToken,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
 
-const { width, height } = Dimensions.get("window");
+const { width } = Dimensions.get("window");
 
 const GOLD = "#D4AF37";
 const BG = "#121212";
@@ -66,27 +65,34 @@ const SLIDES: Slide[] = [
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
   const [currentIndex, setCurrentIndex] = useState(0);
-  const flatListRef = useRef<FlatList>(null);
-  const scrollX = useRef(new Animated.Value(0)).current;
+  const fadeAnim = useRef(new Animated.Value(1)).current;
 
-  const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
-      if (viewableItems.length > 0 && viewableItems[0].index != null) {
-        setCurrentIndex(viewableItems[0].index);
-      }
-    },
-  ).current;
-
-  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 50 }).current;
+  const slide = SLIDES[currentIndex];
 
   async function handleFinish() {
     await AsyncStorage.setItem("onboarding_done", "true");
     router.replace("/auth/login");
   }
 
+  function goToSlide(nextIndex: number) {
+    // Fade out → change slide → fade in
+    Animated.timing(fadeAnim, {
+      toValue: 0,
+      duration: 150,
+      useNativeDriver: Platform.OS !== "web",
+    }).start(() => {
+      setCurrentIndex(nextIndex);
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: Platform.OS !== "web",
+      }).start();
+    });
+  }
+
   function handleNext() {
     if (currentIndex < SLIDES.length - 1) {
-      flatListRef.current?.scrollToIndex({ index: currentIndex + 1 });
+      goToSlide(currentIndex + 1);
     } else {
       handleFinish();
     }
@@ -96,63 +102,65 @@ export default function OnboardingScreen() {
     handleFinish();
   }
 
-  const slide = SLIDES[currentIndex];
-
   return (
-    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top, paddingBottom: insets.bottom },
+      ]}
+    >
+      {/* Skip button */}
       <View style={styles.skipRow}>
         <TouchableOpacity onPress={handleSkip} style={styles.skipButton}>
           <Text style={styles.skipText}>تخطي</Text>
         </TouchableOpacity>
       </View>
 
-      <FlatList
-        ref={flatListRef}
-        data={SLIDES}
-        keyExtractor={(item) => item.id}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        bounces={false}
-        onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-          { useNativeDriver: false },
-        )}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={viewabilityConfig}
-        scrollEventThrottle={16}
-        renderItem={({ item }: { item: Slide }) => (
-          <View style={styles.slide}>
-            <View style={[styles.iconContainer, { borderColor: item.accentColor }]}>
-              <View style={[styles.iconBg, { backgroundColor: item.accentColor + "22" }]}>
-                <Feather name={item.icon} size={64} color={item.accentColor} />
-              </View>
-            </View>
-
-            <Text style={[styles.title, { color: item.accentColor }]}>
-              {item.titleAr}
-            </Text>
-            <Text style={styles.desc}>{item.descAr}</Text>
+      {/* Animated slide content */}
+      <Animated.View style={[styles.slideWrapper, { opacity: fadeAnim }]}>
+        <View
+          style={[styles.iconContainer, { borderColor: slide.accentColor }]}
+        >
+          <View
+            style={[
+              styles.iconBg,
+              { backgroundColor: slide.accentColor + "22" },
+            ]}
+          >
+            <Feather name={slide.icon} size={64} color={slide.accentColor} />
           </View>
-        )}
-      />
+        </View>
 
+        <Text style={[styles.title, { color: slide.accentColor }]}>
+          {slide.titleAr}
+        </Text>
+        <Text style={styles.desc}>{slide.descAr}</Text>
+      </Animated.View>
+
+      {/* Bottom controls */}
       <View style={styles.bottom}>
+        {/* Dot indicators — tappable */}
         <View style={styles.dotsRow}>
           {SLIDES.map((_, i) => (
-            <Animated.View
+            <TouchableOpacity
               key={i}
-              style={[
-                styles.dot,
-                {
-                  backgroundColor: i === currentIndex ? GOLD : "#444",
-                  width: i === currentIndex ? 24 : 8,
-                },
-              ]}
-            />
+              onPress={() => i !== currentIndex && goToSlide(i)}
+              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+            >
+              <View
+                style={[
+                  styles.dot,
+                  {
+                    backgroundColor: i === currentIndex ? GOLD : "#444",
+                    width: i === currentIndex ? 24 : 8,
+                  },
+                ]}
+              />
+            </TouchableOpacity>
           ))}
         </View>
 
+        {/* Next / Start button */}
         <TouchableOpacity
           style={[styles.nextButton, { backgroundColor: slide.accentColor }]}
           onPress={handleNext}
@@ -201,13 +209,15 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     fontSize: 14,
   },
-  slide: {
-    width,
+  slideWrapper: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 40,
     paddingVertical: 20,
-    flex: 1,
+    maxWidth: 480,
+    alignSelf: "center",
+    width: "100%",
   },
   iconContainer: {
     width: 160,
@@ -244,6 +254,9 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
     gap: 20,
     alignItems: "center",
+    maxWidth: 480,
+    alignSelf: "center",
+    width: "100%",
   },
   dotsRow: {
     flexDirection: "row",
