@@ -96,7 +96,7 @@ export default function ReferralScreen() {
             <Text style={[styles.infoBadgeText, { color: colors.gold }]}>10%</Text>
           </View>
           <Text style={[styles.infoText, { color: colors.foreground }]}>
-            تحصل على مكافأة إضافية من المنصة تُعادل 10% من أرباح صديقك بعد اكتمال خطته الاستثمارية — دون أي خصم منه
+            تحصل على مكافأة إضافية من المنصة تُعادل 20% من أرباح صديقك بعد اكتمال خطته الاستثمارية — دون أي خصم منه
           </Text>
         </View>
       </View>
