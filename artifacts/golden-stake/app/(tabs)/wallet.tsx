@@ -24,10 +24,12 @@ import { GoldButton } from "@/components/GoldButton";
 import { GoldInput } from "@/components/GoldInput";
 import type { Transaction } from "@workspace/api-client-react";
 import {
+  useGetProfile,
   useGetTransactions,
   useGetSystemSettings,
   useCreateDeposit,
   useCreateWithdrawal,
+  getGetProfileQueryKey,
   getGetTransactionsQueryKey,
   getGetSystemSettingsQueryKey,
 } from "@workspace/api-client-react";
@@ -54,9 +56,22 @@ export default function WalletScreen() {
     if (!authLoading && !user) router.replace("/auth/login");
   }, [user, authLoading]);
 
-  const { data: transactions, isLoading, refetch } = useGetTransactions({
+  // Real-time profile fetch — keeps balance identical to Home page
+  const {
+    data: profile,
+    refetch: refetchProfile,
+  } = useGetProfile({
+    query: { enabled: !!user, queryKey: getGetProfileQueryKey() },
+  });
+
+  const { data: transactions, isLoading, refetch: refetchTx } = useGetTransactions({
     query: { enabled: !!user, queryKey: getGetTransactionsQueryKey() },
   });
+
+  function refetch() {
+    refetchProfile();
+    refetchTx();
+  }
 
   const { data: settings } = useGetSystemSettings({
     query: { enabled: !!user, queryKey: getGetSystemSettingsQueryKey() },
@@ -138,8 +153,9 @@ export default function WalletScreen() {
     }
   }
 
-  const balance = user?.balance ?? 0;
-  const inStake = user?.totalInvested ?? 0;
+  // Always use fresh API data; fall back to auth context only while loading
+  const balance = profile?.balance ?? user?.balance ?? 0;
+  const inStake = profile?.totalInvested ?? user?.totalInvested ?? 0;
   const totalNet = balance + inStake;
   const walletAddress = getWalletAddress(selectedCurrency);
 

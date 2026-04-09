@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { supabase, getUserIdFromToken } from "../lib/supabase";
+import { settleMaturedStakesForUser } from "../lib/profitDistributor";
 
 const router = Router();
 
@@ -15,6 +16,9 @@ router.get("/", async (req, res) => {
   }
 
   try {
+    // Auto-settle any matured stakes for this user so balance is always accurate
+    await settleMaturedStakesForUser(userId);
+
     const [{ data, error }, { data: authUserData }] = await Promise.all([
       supabase.from("profiles").select("*").eq("id", userId).single(),
       supabase.auth.admin.getUserById(userId),

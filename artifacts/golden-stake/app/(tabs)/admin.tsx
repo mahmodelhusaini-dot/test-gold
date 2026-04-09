@@ -112,7 +112,6 @@ export default function AdminScreen() {
   const [notifMessage, setNotifMessage] = useState("");
   const [notifType, setNotifType] = useState<"info" | "success" | "warning" | "error">("info");
   const [sendingNotif, setSendingNotif] = useState(false);
-  const [distributingProfits, setDistributingProfits] = useState(false);
 
   const base = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
@@ -264,27 +263,6 @@ export default function AdminScreen() {
     }
   }
 
-  async function handleDistributeProfits() {
-    setDistributingProfits(true);
-    try {
-      const r = await fetch(`${base}/api/admin/distribute-profits`, {
-        method: "POST",
-        headers: authHeaders(),
-      });
-      const data = await r.json() as { processed?: number; errors?: number };
-      if (!r.ok) throw new Error("فشل التوزيع");
-      const msg = data.processed === 0
-        ? "لا توجد استثمارات منتهية الصلاحية الآن"
-        : `تم توزيع ${data.processed} استثمار بنجاح${data.errors ? ` (${data.errors} خطأ)` : ""}`;
-      Alert.alert("توزيع الأرباح", msg);
-      await Promise.all([refetchTx(), refetchUsers(), refetchStakes()]);
-    } catch (err) {
-      Alert.alert("خطأ", err instanceof Error ? err.message : "فشل التوزيع");
-    } finally {
-      setDistributingProfits(false);
-    }
-  }
-
   async function onRefresh() {
     setRefreshing(true);
     await Promise.all([refetchTx(), refetchUsers(), refetchStakes()]);
@@ -342,21 +320,6 @@ export default function AdminScreen() {
                 </View>
               ))}
             </View>
-
-            {/* Distribute Profits Button */}
-            <TouchableOpacity
-              style={[styles.distributeBtn, { backgroundColor: colors.gold + "1A", borderColor: colors.gold }]}
-              onPress={handleDistributeProfits}
-              disabled={distributingProfits}
-            >
-              {distributingProfits
-                ? <ActivityIndicator size="small" color={colors.gold} />
-                : <Feather name="gift" size={18} color={colors.gold} />
-              }
-              <Text style={[styles.distributeBtnText, { color: colors.gold }]}>
-                {distributingProfits ? "جارٍ توزيع الأرباح..." : "توزيع أرباح الاستثمارات المنتهية"}
-              </Text>
-            </TouchableOpacity>
 
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>الطلبات المعلقة ({pending.length})</Text>
             {pending.length === 0 ? (
