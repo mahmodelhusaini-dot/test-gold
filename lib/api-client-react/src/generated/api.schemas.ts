@@ -99,6 +99,7 @@ export type TransactionType =
 export const TransactionType = {
   deposit: "deposit",
   withdrawal: "withdrawal",
+  stake: "stake",
   referral_bonus: "referral_bonus",
   profit: "profit",
 } as const;

@@ -43,6 +43,21 @@ export async function sendTelegramPhoto(
   }
 
   // ── Attempt 1: Download image and send as multipart FormData ─────────────
+  // Only fetch from trusted domains to prevent SSRF.
+  // We validate the URL is from Supabase Storage before fetching server-side.
+  const isTrustedStorageUrl = (() => {
+    try {
+      const parsed = new URL(photoUrl);
+      return (
+        parsed.hostname.endsWith(".supabase.co") ||
+        parsed.hostname.endsWith(".supabase.in")
+      );
+    } catch {
+      return false;
+    }
+  })();
+
+  if (isTrustedStorageUrl) {
   try {
     const imgResponse = await fetch(photoUrl, {
       signal: AbortSignal.timeout(10_000),
@@ -75,6 +90,7 @@ export async function sendTelegramPhoto(
   } catch (err) {
     logger.warn({ err }, "Failed to download proof image for Telegram, trying URL fallback");
   }
+  } // end isTrustedStorageUrl
 
   // ── Attempt 2: Send photo URL directly (works for public Supabase Storage URLs) ──
   try {

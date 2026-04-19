@@ -129,6 +129,21 @@ router.post("/transactions/deposit", async (req, res) => {
     return res.status(400).json({ error: "Invalid amount" });
   }
 
+  if (!proofImageUrl) {
+    return res.status(400).json({ error: "Proof of transfer image is required" });
+  }
+
+  // Validate proofImageUrl is from trusted Supabase Storage (prevent SSRF / invalid URLs)
+  try {
+    const parsed = new URL(proofImageUrl);
+    const isTrusted = parsed.hostname.endsWith(".supabase.co") || parsed.hostname.endsWith(".supabase.in");
+    if (!isTrusted) {
+      return res.status(400).json({ error: "Invalid proof image URL" });
+    }
+  } catch {
+    return res.status(400).json({ error: "Invalid proof image URL format" });
+  }
+
   try {
     const minDeposit = await getMinDeposit();
 
