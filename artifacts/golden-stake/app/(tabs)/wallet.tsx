@@ -52,6 +52,7 @@ export default function WalletScreen() {
   const [depositAmount, setDepositAmount] = useState("");
   const [proofImage, setProofImage] = useState<{ uri: string; base64?: string | null; mimeType?: string } | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [mercuryoOpened, setMercuryoOpened] = useState(false);
 
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [withdrawCurrency, setWithdrawCurrency] = useState("USDT");
@@ -90,6 +91,7 @@ export default function WalletScreen() {
     setDepositAmount("");
     setProofImage(null);
     setUploading(false);
+    setMercuryoOpened(false);
   }
 
   function copyAddress(address: string) {
@@ -488,19 +490,45 @@ export default function WalletScreen() {
                 ))}
               </View>
 
-              <GoldButton
-                title="فتح بوابة الدفع 💳"
-                onPress={() => Linking.openURL(MERCURYO_URL)}
-              />
-
-              <TouchableOpacity
-                style={[styles.skipBtn, { borderColor: "#2A2A2A" }]}
-                onPress={() => setDepositStep("manual")}
-              >
-                <Text style={[styles.skipBtnText, { color: "#888" }]}>
-                  لديّ USDT بالفعل؟ إيداع من محفظة خارجية
-                </Text>
-              </TouchableOpacity>
+              {!mercuryoOpened ? (
+                <>
+                  <GoldButton
+                    title="فتح بوابة الدفع 💳"
+                    onPress={() => {
+                      Linking.openURL(MERCURYO_URL);
+                      setMercuryoOpened(true);
+                    }}
+                  />
+                  <TouchableOpacity
+                    style={[styles.skipBtn, { borderColor: "#2A2A2A" }]}
+                    onPress={() => setDepositStep("manual")}
+                  >
+                    <Text style={[styles.skipBtnText, { color: "#888" }]}>
+                      لديّ USDT بالفعل؟ إيداع من محفظة خارجية
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <View style={[styles.successStep, { backgroundColor: "#1C1C1C", borderColor: "#D4AF37" }]}>
+                  <Text style={{ fontSize: 40 }}>✅</Text>
+                  <Text style={[styles.successTitle, { color: "#D4AF37" }]}>
+                    تم فتح بوابة الدفع
+                  </Text>
+                  <Text style={[styles.successSub, { color: "#888" }]}>
+                    بعد اكتمال الشراء وحصولك على USDT، ارجع إلى التطبيق وأرسل إيداعاً يدوياً مع صورة الإثبات
+                  </Text>
+                  <GoldButton
+                    title="إيداع يدوي بعد الشراء 🔗"
+                    onPress={() => { setMercuryoOpened(false); setDepositStep("manual"); }}
+                  />
+                  <TouchableOpacity
+                    style={[styles.skipBtn, { borderColor: "#2A2A2A" }]}
+                    onPress={() => { setMercuryoOpened(false); Linking.openURL(MERCURYO_URL); }}
+                  >
+                    <Text style={[styles.skipBtnText, { color: "#888" }]}>إعادة فتح البوابة</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </ScrollView>
           )}
 
@@ -777,6 +805,9 @@ const styles = StyleSheet.create({
 
   skipBtn: { borderRadius: 10, borderWidth: 1, paddingVertical: 12, alignItems: "center" },
   skipBtnText: { fontSize: 13, fontFamily: "Inter_400Regular" },
+  successStep: { borderRadius: 20, borderWidth: 1.5, padding: 28, alignItems: "center", gap: 14 },
+  successTitle: { fontSize: 20, fontFamily: "Inter_700Bold", textAlign: "center" },
+  successSub: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 22 },
 
   instructionImage: { width: "100%", height: 200, borderRadius: 14 },
   instructionPlaceholder: { width: "100%", height: 160, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", alignItems: "center", justifyContent: "center", gap: 8 },

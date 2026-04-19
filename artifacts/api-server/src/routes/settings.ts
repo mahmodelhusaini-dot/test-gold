@@ -75,6 +75,7 @@ router.put("/settings", async (req, res) => {
     privacyPolicy,
     supportWhatsapp,
     supportTelegram,
+    depositInstructionImage,
   } = req.body as {
     usdtWallet?: string;
     btcWallet?: string;
@@ -87,6 +88,7 @@ router.put("/settings", async (req, res) => {
     privacyPolicy?: string;
     supportWhatsapp?: string;
     supportTelegram?: string;
+    depositInstructionImage?: string;
   };
 
   try {
@@ -100,6 +102,7 @@ router.put("/settings", async (req, res) => {
     if (privacyPolicy !== undefined) publicPayload.privacy_policy = privacyPolicy;
     if (supportWhatsapp !== undefined) publicPayload.support_whatsapp = supportWhatsapp;
     if (supportTelegram !== undefined) publicPayload.support_telegram = supportTelegram;
+    if (depositInstructionImage !== undefined) publicPayload.deposit_instruction_image = depositInstructionImage;
 
     if (Object.keys(publicPayload).length > 0) {
       const { data: existingSettings } = await supabase

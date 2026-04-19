@@ -42,34 +42,69 @@ export async function sendTelegramPhoto(
     return;
   }
 
+  // ── Attempt 1: Download image and send as multipart FormData ─────────────
   try {
-    const url = `https://api.telegram.org/bot${botToken}/sendPhoto`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: chatId,
-        photo: photoUrl,
-        caption,
-        parse_mode: "HTML",
-      }),
+    const imgResponse = await fetch(photoUrl, {
+      signal: AbortSignal.timeout(10_000),
     });
 
-    if (!response.ok) {
-      const text = await response.text();
-      logger.error({ status: response.status, text }, "Telegram sendPhoto error");
-      // Fallback to text message
-      await sendTelegramMessage(botToken, chatId, caption + "\n\n🖼 صورة الإثبات: " + photoUrl);
+    if (imgResponse.ok) {
+      const imgBuffer = await imgResponse.arrayBuffer();
+      const contentType = imgResponse.headers.get("content-type") || "image/jpeg";
+      const ext = contentType.includes("png") ? "png" : "jpg";
+
+      const form = new FormData();
+      form.append("chat_id", chatId);
+      form.append("caption", caption);
+      form.append("parse_mode", "HTML");
+      form.append(
+        "photo",
+        new Blob([imgBuffer], { type: contentType }),
+        `proof.${ext}`,
+      );
+
+      const tgResponse = await fetch(
+        `https://api.telegram.org/bot${botToken}/sendPhoto`,
+        { method: "POST", body: form },
+      );
+
+      if (tgResponse.ok) return;
+      const errText = await tgResponse.text();
+      logger.warn({ status: tgResponse.status, errText }, "Telegram multipart sendPhoto failed, trying URL fallback");
     }
   } catch (err) {
-    logger.error({ err }, "Failed to send Telegram photo");
-    // Fallback to text message
-    try {
-      await sendTelegramMessage(botToken, chatId, caption + "\n\n🖼 صورة الإثبات: " + photoUrl);
-    } catch (_) {
-      // ignore
-    }
+    logger.warn({ err }, "Failed to download proof image for Telegram, trying URL fallback");
   }
+
+  // ── Attempt 2: Send photo URL directly (works for public Supabase Storage URLs) ──
+  try {
+    const urlResponse = await fetch(
+      `https://api.telegram.org/bot${botToken}/sendPhoto`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          photo: photoUrl,
+          caption,
+          parse_mode: "HTML",
+        }),
+      },
+    );
+
+    if (urlResponse.ok) return;
+    const errText = await urlResponse.text();
+    logger.warn({ status: urlResponse.status, errText }, "Telegram URL sendPhoto also failed, falling back to text message");
+  } catch (err) {
+    logger.warn({ err }, "Telegram URL sendPhoto threw, falling back to text message");
+  }
+
+  // ── Fallback: plain text message with link ────────────────────────────────
+  await sendTelegramMessage(
+    botToken,
+    chatId,
+    `${caption}\n\n🖼 <a href="${photoUrl}">عرض صورة الإثبات</a>`,
+  );
 }
 
 export function formatRegistrationAlert(
@@ -84,10 +119,10 @@ export function formatDepositAlert(
   fullName: string,
   amount: number,
   currency: string,
-  proofImageUrl?: string,
+  txHash?: string,
 ): string {
   const base = `🔔 <b>إيداع يدوي جديد</b>\n\nالمستخدم: ${fullName}\nالمبلغ: ${amount} ${currency}\nنوع الشبكة: TRC-20`;
-  return proofImageUrl ? base : base;
+  return txHash ? `${base}\nHash: ${txHash}` : base;
 }
 
 export function formatWithdrawalAlert(

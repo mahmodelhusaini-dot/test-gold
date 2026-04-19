@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Modal,
   RefreshControl,
   ScrollView,
@@ -786,11 +787,19 @@ function TxCard({
       {tx.proofImageUrl ? (
         <View style={{ marginVertical: 8, gap: 4 }}>
           <Text style={[styles.txMeta, { color: colors.mutedForeground }]}>صورة إثبات التحويل:</Text>
-          <Image
-            source={{ uri: tx.proofImageUrl }}
-            style={{ width: "100%", height: 160, borderRadius: 10, backgroundColor: "#1C1C1C" }}
-            resizeMode="cover"
-          />
+          <TouchableOpacity
+            onPress={() => { if (tx.proofImageUrl) { void Linking.openURL(tx.proofImageUrl); } }}
+            activeOpacity={0.85}
+          >
+            <Image
+              source={{ uri: tx.proofImageUrl }}
+              style={{ width: "100%", height: 160, borderRadius: 10, backgroundColor: "#1C1C1C" }}
+              resizeMode="cover"
+            />
+            <View style={{ position: "absolute", bottom: 8, right: 8, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
+              <Text style={{ color: "#fff", fontSize: 11, fontFamily: "Inter_500Medium" }}>اضغط للعرض الكامل</Text>
+            </View>
+          </TouchableOpacity>
         </View>
       ) : null}
       <View style={styles.actionRow}>
