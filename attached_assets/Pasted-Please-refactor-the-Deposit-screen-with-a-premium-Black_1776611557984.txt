@@ -1,0 +1,39 @@
+Please refactor the "Deposit" screen with a premium Black & Gold theme (#D4AF37). Keep the main entry point (the initial Deposit button) as it is, but once clicked, it should navigate to a sub-menu or display the following two options. The screen must focus exclusively on USDT and include advanced Admin Controls and Telegram integration.
+
+### 1. Main UI (Dual Button Layout)
+Replace the secondary deposit landing with two large, identical-style Golden Buttons centered vertically:
+- **Button 1:** "شراء USDT عبر البطاقة البنكية 💳"
+- **Button 2:** "إيداع USDT من محفظة خارجية 🔗"
+
+### 2. Logic for Button 1 (Card Gateway)
+- **Flow:** 1. Step 1: Show Dynamic USDT Address + Copy Button.
+  2. Step 2: Critical Warning Box ("يجب اختيار شبكة USDT TRC-20").
+  3. Step 3: Open WebView (Mercuryo).
+- **Sticky Header:** Overlay a fixed Gold Header inside the WebView showing the address and a "TRC-20 ONLY" warning.
+- **Post-Action:** Trigger Telegram alert and Success Modal upon closing.
+
+### 3. Logic for Button 2 (Manual Deposit & Proof Upload)
+Implementation Note: Use the existing manual deposit logic (Address display & database submission) and transfer it to this button with the following modifications:
+- **Header Image:** Display a dynamic "Deposit Graphic/QR" image.
+- **Address Placement:** Position the dynamic USDT TRC-20 address text and 'Copy' button DIRECTLY BELOW the header image.
+- **Image Proof System:** Replace the old TXID text field with a File/Image Picker. 
+  - Label: "ارفق صورة إثبات التحويل (Screenshot)".
+  - Input: Allow users to select an image from their gallery.
+- **Database Integration:** Ensure uploaded proof images are saved to the application's database (e.g., Firebase Storage/Supabase).
+
+### 4. Advanced Telegram Notification Logic
+When a user submits a manual deposit:
+- **Data Capture:** Capture the User ID, Amount, and the uploaded Proof Image.
+- **Notification:** Send a Telegram message to the Admin Bot containing:
+  - Text: "🔔 إيداع يدوي جديد \n المستخدم: [User Name] \n المبلغ: [Amount] \n نوع الشبكة: TRC-20".
+  - Attachment: Attach the actual proof image uploaded by the user to the Telegram message.
+
+### 5. Admin Panel Integration
+Add the following controls in the Admin/Settings section:
+- **Wallet Address:** Field to update the global USDT TRC-20 address.
+- **Instruction Image:** Field to update the URL of the image/QR shown in the Manual Deposit section.
+
+### 6. Technical Specifications
+- Ensure `domStorageEnabled` and `javaScriptEnabled` for WebView.
+- Handle image upload states (loading/success).
+- Success Modal should redirect back to the Dashboard.
