@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -12,12 +12,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/contexts/AuthContext";
+import { useUnread } from "@/contexts/UnreadContext";
 import type { Notification } from "@workspace/api-client-react";
 import {
   useGetNotifications,
@@ -45,6 +46,7 @@ export default function ContactScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user, token, isLoading: authLoading } = useAuth();
+  const { clearUnread } = useUnread();
   const [dmText, setDmText] = useState("");
   const [sending, setSending] = useState(false);
 
@@ -53,6 +55,12 @@ export default function ContactScreen() {
   useEffect(() => {
     if (!authLoading && !user) router.replace("/auth/login");
   }, [user, authLoading]);
+
+  useFocusEffect(
+    useCallback(() => {
+      clearUnread();
+    }, [clearUnread])
+  );
 
   const {
     data: notifications,

@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { PriceTickerBar } from "@/components/PriceTickerBar";
 import { useAuth } from "@/contexts/AuthContext";
+import { UnreadProvider, useUnread } from "@/contexts/UnreadContext";
 
 const HEADER_CONTENT_HEIGHT = 56;
 const TICKER_HEIGHT = 36;
@@ -82,14 +83,127 @@ function GoldHeader() {
   );
 }
 
-export default function TabLayout() {
+function TabScreens() {
   const colors = useColors();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === "dark";
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
-  const { user, isLoading } = useAuth();
+  const { user } = useAuth();
   const isAdmin = user?.isAdmin === true;
+  const { unreadCount } = useUnread();
+
+  return (
+    <Tabs
+      screenOptions={{
+        tabBarActiveTintColor: colors.gold,
+        tabBarInactiveTintColor: colors.mutedForeground,
+        headerShown: false,
+        tabBarStyle: {
+          position: "absolute",
+          backgroundColor: isIOS ? "transparent" : colors.background,
+          borderTopWidth: 1,
+          borderTopColor: colors.border,
+          elevation: 0,
+          ...(isWeb ? { height: 84 } : {}),
+        },
+        tabBarBackground: () =>
+          isIOS ? (
+            <BlurView
+              intensity={100}
+              tint="dark"
+              style={StyleSheet.absoluteFill}
+            />
+          ) : null,
+        tabBarLabelStyle: {
+          fontFamily: "Inter_500Medium",
+          fontSize: 11,
+        },
+      }}
+    >
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: "الرئيسية",
+          tabBarIcon: ({ color }) => (
+            <Feather name="home" size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="investment"
+        options={{
+          title: "الاستثمار",
+          tabBarIcon: ({ color }) => (
+            <Feather name="trending-up" size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="referral"
+        options={{
+          title: "الإحالة",
+          tabBarIcon: ({ color }) => (
+            <Feather name="users" size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="wallet"
+        options={{
+          title: "المحفظة",
+          tabBarIcon: ({ color }) => (
+            <Feather name="credit-card" size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="notifications"
+        options={{
+          title: "تواصل",
+          tabBarIcon: ({ color }) => (
+            <Feather name="message-square" size={22} color={color} />
+          ),
+          tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: "#E53E3E",
+            color: "#FFFFFF",
+            fontSize: 10,
+            fontFamily: "Inter_700Bold",
+            minWidth: 18,
+            height: 18,
+            borderRadius: 9,
+            lineHeight: 18,
+          },
+        }}
+      />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: "الإعدادات",
+          tabBarIcon: ({ color }) => (
+            <Feather name="settings" size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="admin"
+        options={
+          isAdmin
+            ? {
+                title: "الإدارة",
+                tabBarIcon: ({ color }) => (
+                  <Feather name="shield" size={22} color={color} />
+                ),
+                tabBarBadgeStyle: { backgroundColor: colors.gold },
+              }
+            : { href: null }
+        }
+      />
+    </Tabs>
+  );
+}
+
+export default function TabLayout() {
+  const { user, isLoading } = useAuth();
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -108,105 +222,10 @@ export default function TabLayout() {
   if (!user) return null;
 
   return (
-    <>
+    <UnreadProvider>
       <GoldHeader />
-      <Tabs
-        screenOptions={{
-          tabBarActiveTintColor: colors.gold,
-          tabBarInactiveTintColor: colors.mutedForeground,
-          headerShown: false,
-          tabBarStyle: {
-            position: "absolute",
-            backgroundColor: isIOS ? "transparent" : colors.background,
-            borderTopWidth: 1,
-            borderTopColor: colors.border,
-            elevation: 0,
-            ...(isWeb ? { height: 84 } : {}),
-          },
-          tabBarBackground: () =>
-            isIOS ? (
-              <BlurView
-                intensity={100}
-                tint="dark"
-                style={StyleSheet.absoluteFill}
-              />
-            ) : null,
-          tabBarLabelStyle: {
-            fontFamily: "Inter_500Medium",
-            fontSize: 11,
-          },
-        }}
-      >
-        <Tabs.Screen
-          name="index"
-          options={{
-            title: "الرئيسية",
-            tabBarIcon: ({ color }) => (
-              <Feather name="home" size={22} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="investment"
-          options={{
-            title: "الاستثمار",
-            tabBarIcon: ({ color }) => (
-              <Feather name="trending-up" size={22} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="referral"
-          options={{
-            title: "الإحالة",
-            tabBarIcon: ({ color }) => (
-              <Feather name="users" size={22} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="wallet"
-          options={{
-            title: "المحفظة",
-            tabBarIcon: ({ color }) => (
-              <Feather name="credit-card" size={22} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="notifications"
-          options={{
-            title: "تواصل",
-            tabBarIcon: ({ color }) => (
-              <Feather name="message-square" size={22} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="settings"
-          options={{
-            title: "الإعدادات",
-            tabBarIcon: ({ color }) => (
-              <Feather name="settings" size={22} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="admin"
-          options={
-            isAdmin
-              ? {
-                  title: "الإدارة",
-                  tabBarIcon: ({ color }) => (
-                    <Feather name="shield" size={22} color={color} />
-                  ),
-                  tabBarBadgeStyle: { backgroundColor: colors.gold },
-                }
-              : { href: null }
-          }
-        />
-      </Tabs>
-    </>
+      <TabScreens />
+    </UnreadProvider>
   );
 }
 
