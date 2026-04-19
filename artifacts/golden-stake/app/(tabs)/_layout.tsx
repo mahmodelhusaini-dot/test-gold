@@ -1,9 +1,10 @@
 import { BlurView } from "expo-blur";
 import { Tabs, router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Platform,
   StyleSheet,
   Text,
@@ -16,19 +17,53 @@ import { useColors } from "@/hooks/useColors";
 import { PriceTickerBar } from "@/components/PriceTickerBar";
 import { useAuth } from "@/contexts/AuthContext";
 
+const HEADER_CONTENT_HEIGHT = 56;
+const TICKER_HEIGHT = 36;
+const TOTAL_HEADER_HEIGHT = HEADER_CONTENT_HEIGHT + TICKER_HEIGHT;
+
 function GoldHeader() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const translateY = useRef(new Animated.Value(0)).current;
+  const lastScrollY = useRef(0);
+  const topPad = Platform.OS === "web" ? 0 : insets.top;
+
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+
+    const handleScroll = () => {
+      const currentY = (window as Window).scrollY;
+      const diff = currentY - lastScrollY.current;
+
+      if (diff > 4 && currentY > TOTAL_HEADER_HEIGHT) {
+        Animated.timing(translateY, {
+          toValue: -(TOTAL_HEADER_HEIGHT + topPad),
+          duration: 220,
+          useNativeDriver: true,
+        }).start();
+      } else if (diff < -4) {
+        Animated.timing(translateY, {
+          toValue: 0,
+          duration: 220,
+          useNativeDriver: true,
+        }).start();
+      }
+      lastScrollY.current = currentY;
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   return (
-    <View
+    <Animated.View
       style={[
         styles.header,
         {
-          paddingTop:
-            Platform.OS === "web" ? 67 : insets.top,
+          paddingTop: topPad,
           backgroundColor: colors.background,
           borderBottomColor: colors.border,
+          transform: [{ translateY }],
         },
       ]}
     >
@@ -43,7 +78,7 @@ function GoldHeader() {
         </View>
       </View>
       <PriceTickerBar />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -178,21 +213,23 @@ export default function TabLayout() {
 const styles = StyleSheet.create({
   header: {
     borderBottomWidth: 1,
-    zIndex: 10,
+    zIndex: 100,
+    position: "relative",
   },
   headerContent: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingVertical: 8,
+    height: 56,
   },
   logoContainer: {
     alignItems: "flex-end",
     flex: 1,
   },
   logoText: {
-    fontSize: 20,
+    fontSize: 18,
     fontFamily: "Inter_700Bold",
     letterSpacing: 0.5,
   },

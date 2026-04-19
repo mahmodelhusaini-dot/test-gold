@@ -4,7 +4,6 @@ import {
   StyleSheet,
   Text,
   View,
-  ScrollView,
   Platform,
 } from "react-native";
 import { useColors } from "@/hooks/useColors";
@@ -22,17 +21,39 @@ const FALLBACK_PRICES: PriceItem[] = [
   { symbol: "GOLD", price: 2350, change: 0.45 },
 ];
 
+const ITEM_WIDTH = 140;
+const SCROLL_SPEED = 40;
+
 export function PriceTickerBar() {
   const colors = useColors();
   const [prices, setPrices] = useState<PriceItem[]>(FALLBACK_PRICES);
-  const scrollX = useRef(new Animated.Value(0)).current;
-  const scrollRef = useRef<ScrollView>(null);
+  const translateX = useRef(new Animated.Value(0)).current;
+  const animRef = useRef<Animated.CompositeAnimation | null>(null);
 
   useEffect(() => {
     fetchPrices();
     const interval = setInterval(fetchPrices, 60000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    startMarquee();
+    return () => animRef.current?.stop();
+  }, [prices]);
+
+  function startMarquee() {
+    animRef.current?.stop();
+    const totalWidth = prices.length * ITEM_WIDTH;
+    translateX.setValue(0);
+    animRef.current = Animated.loop(
+      Animated.timing(translateX, {
+        toValue: -totalWidth,
+        duration: (totalWidth / SCROLL_SPEED) * 1000,
+        useNativeDriver: true,
+      })
+    );
+    animRef.current.start();
+  }
 
   async function fetchPrices() {
     try {
@@ -45,7 +66,7 @@ export function PriceTickerBar() {
         string,
         { usd: number; usd_24h_change: number }
       >;
-      const updated: PriceItem[] = [
+      setPrices([
         {
           symbol: "BTC",
           price: data.bitcoin?.usd || FALLBACK_PRICES[0].price,
@@ -66,47 +87,49 @@ export function PriceTickerBar() {
           price: data["pax-gold"]?.usd || FALLBACK_PRICES[3].price,
           change: data["pax-gold"]?.usd_24h_change || FALLBACK_PRICES[3].change,
         },
-      ];
-      setPrices(updated);
+      ]);
     } catch {}
   }
 
+  const doubled = [...prices, ...prices];
+
   return (
     <View
-      style={[styles.container, { backgroundColor: colors.surfaceHigh, borderBottomColor: colors.border }]}
+      style={[
+        styles.container,
+        { backgroundColor: colors.surfaceHigh, borderBottomColor: colors.border },
+      ]}
     >
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        scrollEnabled={true}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {prices.map((item, idx) => (
-          <View key={idx} style={styles.priceItem}>
-            <Text style={[styles.symbol, { color: colors.gold }]}>
-              {item.symbol}
-            </Text>
-            <Text style={[styles.price, { color: colors.foreground }]}>
-              ${item.price >= 1000
-                ? item.price.toLocaleString("en", { maximumFractionDigits: 0 })
-                : item.price.toFixed(2)}
-            </Text>
-            <Text
-              style={[
-                styles.change,
-                {
-                  color:
-                    item.change >= 0 ? colors.success : colors.destructive,
-                },
-              ]}
-            >
-              {item.change >= 0 ? "+" : ""}
-              {item.change.toFixed(2)}%
-            </Text>
-          </View>
-        ))}
-      </ScrollView>
+      <View style={styles.overflow}>
+        <Animated.View
+          style={[styles.track, { transform: [{ translateX }] }]}
+        >
+          {doubled.map((item, idx) => (
+            <View key={idx} style={styles.priceItem}>
+              <Text style={[styles.symbol, { color: colors.gold }]}>
+                {item.symbol}
+              </Text>
+              <Text style={[styles.price, { color: colors.foreground }]}>
+                $
+                {item.price >= 1000
+                  ? item.price.toLocaleString("en", { maximumFractionDigits: 0 })
+                  : item.price.toFixed(2)}
+              </Text>
+              <Text
+                style={[
+                  styles.change,
+                  {
+                    color: item.change >= 0 ? colors.success : colors.destructive,
+                  },
+                ]}
+              >
+                {item.change >= 0 ? "+" : ""}
+                {item.change.toFixed(2)}%
+              </Text>
+            </View>
+          ))}
+        </Animated.View>
+      </View>
     </View>
   );
 }
@@ -116,17 +139,23 @@ const styles = StyleSheet.create({
     height: 36,
     borderBottomWidth: 1,
     justifyContent: "center",
+    overflow: "hidden",
   },
-  scrollContent: {
+  overflow: {
+    overflow: "hidden",
+    height: 36,
+    justifyContent: "center",
+  },
+  track: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    gap: 24,
   },
   priceItem: {
     flexDirection: "row",
     alignItems: "center",
+    width: 140,
     gap: 6,
+    paddingHorizontal: 8,
   },
   symbol: {
     fontSize: 12,
