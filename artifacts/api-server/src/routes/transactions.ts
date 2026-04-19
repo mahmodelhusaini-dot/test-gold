@@ -24,35 +24,64 @@ async function getMinDeposit(): Promise<number> {
   return data?.min_deposit || 50;
 }
 
-// ── Upload deposit proof image ─────────────────────────────────────────────
+// ── Generate signed upload URL for direct client-to-Supabase upload ────────
+// Client calls this first, then PUTs the image directly to Supabase (no proxy).
+router.get("/upload/deposit-proof/signed-url", async (req, res) => {
+  const userId = await requireAuth(req.headers.authorization);
+  if (!userId) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  try {
+    const uniqueId = crypto.randomUUID();
+    const path = `proof-${uniqueId}.jpg`;
+
+    const { data: signedData, error: signedError } = await supabase.storage
+      .from("deposit-proofs")
+      .createSignedUploadUrl(path);
+
+    if (signedError || !signedData) {
+      req.log.error({ err: signedError }, "Failed to create signed upload URL");
+      return res.status(500).json({ error: signedError?.message || "Failed to create upload URL" });
+    }
+
+    const { data: publicData } = supabase.storage
+      .from("deposit-proofs")
+      .getPublicUrl(path);
+
+    return res.json({
+      signedUrl: signedData.signedUrl,
+      token: signedData.token,
+      path,
+      publicUrl: publicData.publicUrl,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Signed upload URL error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// ── Legacy base64 upload (fallback if signed URL approach fails) ────────────
 router.post("/upload/deposit-proof", async (req, res) => {
   const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { imageBase64 } = req.body as {
-    imageBase64?: string;
-    mimeType?: string;
-  };
+  const { imageBase64 } = req.body as { imageBase64?: string };
 
   if (!imageBase64) {
     return res.status(400).json({ error: "Missing imageBase64" });
   }
 
   try {
-    // Convert base64 to binary buffer regardless of original format
     const buffer = Buffer.from(imageBase64, "base64");
-
-    // Always normalise to JPEG so every device/format works the same way.
-    // The pixel data is preserved — we just declare a consistent content-type.
     const uniqueId = crypto.randomUUID();
     const fileName = `proof-${uniqueId}.jpg`;
-    const contentType = "image/jpeg";
 
     const { error: uploadError } = await supabase.storage
       .from("deposit-proofs")
-      .upload(fileName, buffer, { contentType, upsert: true });
+      .upload(fileName, buffer, { contentType: "image/jpeg", upsert: true });
 
     if (uploadError) {
       req.log.error({ err: uploadError }, "Supabase Storage upload error");

@@ -125,49 +125,89 @@ export default function WalletScreen() {
     }
   }
 
+  // Cross-platform alert — Alert.alert on web can fail after Modal close
+  function xAlert(title: string, message: string) {
+    if (Platform.OS === "web") {
+      setTimeout(() => window.alert(`${title}\n\n${message}`), 80);
+    } else {
+      Alert.alert(title, message);
+    }
+  }
+
   async function handleManualDeposit() {
     if (!depositAmount) {
-      Alert.alert("خطأ", "أدخل مبلغ الإيداع");
+      xAlert("خطأ", "أدخل مبلغ الإيداع");
       return;
     }
     const amount = parseFloat(depositAmount);
     if (isNaN(amount) || amount <= 0) {
-      Alert.alert("خطأ", "أدخل مبلغاً صحيحاً");
+      xAlert("خطأ", "أدخل مبلغاً صحيحاً");
       return;
     }
     if (!proofImage) {
-      Alert.alert("خطأ", "يجب إرفاق صورة إثبات التحويل");
+      xAlert("خطأ", "يجب إرفاق صورة إثبات التحويل");
       return;
     }
 
     try {
       setUploading(true);
-      let proofImageUrl: string | undefined;
 
-      if (proofImage.base64) {
-        const uploadRes = await fetch(`${apiBase}/api/upload/deposit-proof`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ imageBase64: proofImage.base64, mimeType: proofImage.mimeType }),
-        });
-        if (!uploadRes.ok) {
-          const err = await uploadRes.json().catch(() => ({})) as { error?: string };
-          throw new Error(err.error || "فشل رفع الصورة");
+      // ── Step 1: Get a signed upload URL from the API server ──────────────
+      const signedRes = await fetch(`${apiBase}/api/upload/deposit-proof/signed-url`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!signedRes.ok) {
+        const e = await signedRes.json().catch(() => ({})) as { error?: string };
+        throw new Error(e.error || "فشل الحصول على رابط الرفع");
+      }
+      const { signedUrl, publicUrl } = await signedRes.json() as {
+        signedUrl: string;
+        publicUrl: string;
+        path: string;
+        token: string;
+      };
+
+      // ── Step 2: Upload image DIRECTLY to Supabase (no proxy) ─────────────
+      // Fetch the image as a Blob from the local URI (works on both web & mobile)
+      const imageBlob = await fetch(proofImage.uri).then((r) => r.blob());
+
+      const uploadRes = await fetch(signedUrl, {
+        method: "PUT",
+        headers: { "Content-Type": "image/jpeg" },
+        body: imageBlob,
+      });
+
+      if (!uploadRes.ok) {
+        // Fallback: try old base64 path if direct upload fails
+        if (proofImage.base64) {
+          const fallbackRes = await fetch(`${apiBase}/api/upload/deposit-proof`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ imageBase64: proofImage.base64 }),
+          });
+          if (!fallbackRes.ok) {
+            const fe = await fallbackRes.json().catch(() => ({})) as { error?: string };
+            throw new Error(fe.error || "فشل رفع الصورة");
+          }
+          const fd = await fallbackRes.json() as { url: string };
+          await createDeposit({ data: { amount, currency: "USDT", proofImageUrl: fd.url } });
+          closeDeposit();
+          refetch();
+          xAlert("تم الإرسال ✓", "تم إرسال طلب الإيداع بنجاح وهو قيد المراجعة خلال 24 ساعة");
+          return;
         }
-        const uploadData = await uploadRes.json() as { url: string };
-        proofImageUrl = uploadData.url;
+        throw new Error("فشل رفع الصورة — حاول مرة أخرى");
       }
 
-      await createDeposit({
-        data: { amount, currency: "USDT", proofImageUrl },
-      });
+      // ── Step 3: Submit deposit with the public URL ───────────────────────
+      await createDeposit({ data: { amount, currency: "USDT", proofImageUrl: publicUrl } });
 
       closeDeposit();
       refetch();
-      Alert.alert("تم الإرسال ✓", "تم إرسال طلب الإيداع بنجاح وهو قيد المراجعة خلال 24 ساعة");
+      xAlert("تم الإرسال ✓", "تم إرسال طلب الإيداع بنجاح وهو قيد المراجعة خلال 24 ساعة");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "فشل إرسال الطلب";
-      Alert.alert("خطأ", msg);
+      xAlert("خطأ", msg);
     } finally {
       setUploading(false);
     }
