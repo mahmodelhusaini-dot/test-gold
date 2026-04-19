@@ -31,7 +31,7 @@ router.post("/upload/deposit-proof", async (req, res) => {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { imageBase64, mimeType } = req.body as {
+  const { imageBase64 } = req.body as {
     imageBase64?: string;
     mimeType?: string;
   };
@@ -41,14 +41,18 @@ router.post("/upload/deposit-proof", async (req, res) => {
   }
 
   try {
+    // Convert base64 to binary buffer regardless of original format
     const buffer = Buffer.from(imageBase64, "base64");
-    const ext = (mimeType || "image/jpeg").includes("png") ? "png" : "jpg";
-    const fileName = `deposit-${userId}-${Date.now()}.${ext}`;
-    const contentType = mimeType || "image/jpeg";
+
+    // Always normalise to JPEG so every device/format works the same way.
+    // The pixel data is preserved — we just declare a consistent content-type.
+    const uniqueId = crypto.randomUUID();
+    const fileName = `proof-${uniqueId}.jpg`;
+    const contentType = "image/jpeg";
 
     const { error: uploadError } = await supabase.storage
       .from("deposit-proofs")
-      .upload(fileName, buffer, { contentType, upsert: false });
+      .upload(fileName, buffer, { contentType, upsert: true });
 
     if (uploadError) {
       req.log.error({ err: uploadError }, "Supabase Storage upload error");
