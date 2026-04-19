@@ -6,6 +6,7 @@ import {
   Image,
   Linking,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -116,11 +118,56 @@ export default function AdminScreen() {
   const [notifMessage, setNotifMessage] = useState("");
   const [notifType, setNotifType] = useState<"info" | "success" | "warning" | "error">("info");
   const [sendingNotif, setSendingNotif] = useState(false);
+  const [uploadingQR, setUploadingQR] = useState(false);
 
   const base = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
   function authHeaders() {
     return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  }
+
+  async function handleUploadQR() {
+    if (Platform.OS !== "web") {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("إذن مطلوب", "يجب السماح بالوصول إلى معرض الصور");
+        return;
+      }
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      quality: 0.9,
+      exif: false,
+    });
+    if (result.canceled || !result.assets.length) return;
+    const asset = result.assets[0];
+
+    try {
+      setUploadingQR(true);
+      // Get signed upload URL from server
+      const sigRes = await fetch(`${base}/api/upload/deposit-proof/signed-url`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!sigRes.ok) throw new Error("فشل الحصول على رابط الرفع");
+      const { signedUrl, publicUrl } = await sigRes.json() as { signedUrl: string; publicUrl: string };
+
+      // Upload directly to Supabase Storage as blob
+      const blob = await fetch(asset.uri).then((r) => r.blob());
+      const upRes = await fetch(signedUrl, {
+        method: "PUT",
+        headers: { "Content-Type": "image/jpeg" },
+        body: blob,
+      });
+      if (!upRes.ok) throw new Error("فشل رفع الصورة إلى التخزين");
+
+      setSettingsForm((p) => ({ ...p, depositInstructionImage: publicUrl }));
+      Alert.alert("تم ✓", "تم رفع الصورة — اضغط «حفظ الإعدادات» لتطبيقها");
+    } catch (e: unknown) {
+      Alert.alert("خطأ", e instanceof Error ? e.message : "فشل الرفع");
+    } finally {
+      setUploadingQR(false);
+    }
   }
 
   const { data: transactions = [], refetch: refetchTx, isLoading: loadingTx } = useQuery<AdminTransaction[]>({
@@ -569,13 +616,55 @@ export default function AdminScreen() {
               onChangeText={(v) => setSettingsForm((p) => ({ ...p, adminTelegramId: v }))}
               colors={colors}
             />
-            <SettingsField
-              label="رابط صورة تعليمات الإيداع"
-              placeholder="https://..."
-              value={settingsForm.depositInstructionImage ?? ""}
-              onChangeText={(v) => setSettingsForm((p) => ({ ...p, depositInstructionImage: v }))}
-              colors={colors}
-            />
+            {/* ── QR / Deposit Instruction Image Uploader ── */}
+            <View style={styles.settingsField}>
+              <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>
+                صورة QR / تعليمات الإيداع
+              </Text>
+              {settingsForm.depositInstructionImage ? (
+                <View style={{ alignItems: "center", gap: 10 }}>
+                  <Image
+                    source={{ uri: settingsForm.depositInstructionImage }}
+                    style={{ width: "100%", height: 200, borderRadius: 8, resizeMode: "contain" }}
+                  />
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <TouchableOpacity
+                      style={[styles.qrBtn, { backgroundColor: colors.gold }]}
+                      onPress={handleUploadQR}
+                      disabled={uploadingQR}
+                    >
+                      {uploadingQR
+                        ? <ActivityIndicator size="small" color="#000" />
+                        : <><Feather name="upload" size={14} color="#000" /><Text style={styles.qrBtnText}>تغيير الصورة</Text></>}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.qrBtn, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}
+                      onPress={() => setSettingsForm((p) => ({ ...p, depositInstructionImage: "" }))}
+                    >
+                      <Feather name="trash-2" size={14} color={colors.foreground} />
+                      <Text style={[styles.qrBtnText, { color: colors.foreground }]}>حذف</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.qrUploadBox, { borderColor: colors.border, backgroundColor: colors.card }]}
+                  onPress={handleUploadQR}
+                  disabled={uploadingQR}
+                >
+                  {uploadingQR ? (
+                    <ActivityIndicator size="large" color={colors.gold} />
+                  ) : (
+                    <>
+                      <Feather name="image" size={32} color={colors.mutedForeground} />
+                      <Text style={{ color: colors.mutedForeground, marginTop: 8, textAlign: "center" }}>
+                        اضغط لرفع صورة QR{"\n"}أو صورة تعليمات الإيداع
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              )}
+            </View>
 
             <TouchableOpacity
               style={[styles.saveBtn, { backgroundColor: colors.gold }, savingSettings && { opacity: 0.6 }]}
@@ -934,6 +1023,9 @@ const styles = StyleSheet.create({
   settingsField: { marginBottom: 16 },
   fieldLabel: { fontSize: 12, fontFamily: "Inter_500Medium", marginBottom: 6, textAlign: "right" },
   fieldInput: { borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 14, fontFamily: "Inter_400Regular" },
+  qrUploadBox: { borderWidth: 2, borderStyle: "dashed", borderRadius: 12, paddingVertical: 32, alignItems: "center", justifyContent: "center" },
+  qrBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 },
+  qrBtnText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#000" },
   saveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14, borderRadius: 10, marginTop: 8 },
   saveBtnText: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#000" },
 
