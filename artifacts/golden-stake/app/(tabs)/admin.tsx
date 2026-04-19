@@ -21,15 +21,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { useColors } from "@/hooks/useColors";
 
-type Section = "overview" | "transactions" | "users" | "stakes" | "settings" | "notifications";
+type Section = "overview" | "transactions" | "users" | "stakes" | "settings" | "notifications" | "messages";
 
 const SECTIONS: { id: Section; label: string; icon: string }[] = [
-  { id: "overview",       label: "نظرة عامة",  icon: "bar-chart-2" },
-  { id: "transactions",   label: "الطلبات",    icon: "list"        },
-  { id: "users",          label: "المستخدمون", icon: "users"       },
-  { id: "stakes",         label: "الاستثمارات", icon: "trending-up" },
-  { id: "notifications",  label: "الإشعارات",  icon: "bell"        },
-  { id: "settings",       label: "الإعدادات",  icon: "settings"    },
+  { id: "overview",       label: "نظرة عامة",  icon: "bar-chart-2"   },
+  { id: "transactions",   label: "الطلبات",    icon: "list"           },
+  { id: "users",          label: "المستخدمون", icon: "users"          },
+  { id: "stakes",         label: "الاستثمارات", icon: "trending-up"   },
+  { id: "messages",       label: "الرسائل",    icon: "message-square" },
+  { id: "notifications",  label: "الإشعارات",  icon: "bell"           },
+  { id: "settings",       label: "الإعدادات",  icon: "settings"       },
 ];
 
 type TxStatus = "pending" | "approved" | "rejected" | "cancelled";
@@ -57,6 +58,16 @@ interface AdminSettings {
   supportWhatsapp: string; supportTelegram: string;
   telegramBotToken: string; adminTelegramId: string;
   depositInstructionImage: string;
+}
+
+interface DirectMessage {
+  id: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+  userId: string | null;
+  userFullName: string;
+  userPhone: string;
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -119,6 +130,7 @@ export default function AdminScreen() {
   const [notifType, setNotifType] = useState<"info" | "success" | "warning" | "error">("info");
   const [sendingNotif, setSendingNotif] = useState(false);
   const [uploadingQR, setUploadingQR] = useState(false);
+  const [markingMsgId, setMarkingMsgId] = useState<string | null>(null);
 
   const base = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
@@ -211,6 +223,31 @@ export default function AdminScreen() {
       return data;
     },
   });
+
+  const { data: directMessages = [], refetch: refetchMessages, isLoading: loadingMessages } = useQuery<DirectMessage[]>({
+    queryKey: ["admin-messages"],
+    enabled: user?.isAdmin === true && section === "messages",
+    queryFn: async () => {
+      const r = await fetch(`${base}/api/admin/messages`, { headers: authHeaders() });
+      if (!r.ok) throw new Error("فشل تحميل الرسائل");
+      return r.json();
+    },
+  });
+
+  async function handleMarkMessageRead(id: string) {
+    try {
+      setMarkingMsgId(id);
+      await fetch(`${base}/api/admin/messages/${id}/read`, {
+        method: "PATCH",
+        headers: authHeaders(),
+      });
+      refetchMessages();
+    } catch {
+      Alert.alert("خطأ", "فشل تحديث حالة الرسالة");
+    } finally {
+      setMarkingMsgId(null);
+    }
+  }
 
   if (!user?.isAdmin) {
     return (
@@ -790,6 +827,79 @@ export default function AdminScreen() {
                 </>
               )}
             </TouchableOpacity>
+          </>
+        )}
+
+        {/* ───────────── MESSAGES ───────────── */}
+        {section === "messages" && (
+          <>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+              <TouchableOpacity onPress={() => refetchMessages()}>
+                <Feather name="refresh-cw" size={16} color={colors.mutedForeground} />
+              </TouchableOpacity>
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+                الرسائل المباشرة ({directMessages.filter((m) => !m.isRead).length} غير مقروء)
+              </Text>
+            </View>
+
+            {loadingMessages ? (
+              <ActivityIndicator color={colors.gold} size="large" style={{ marginTop: 20 }} />
+            ) : directMessages.length === 0 ? (
+              <View style={[styles.notifCard, { backgroundColor: colors.card, borderColor: colors.border, alignItems: "center", gap: 10 }]}>
+                <Feather name="message-square" size={36} color={colors.mutedForeground} />
+                <Text style={[styles.fieldLabel, { color: colors.mutedForeground, textAlign: "center" }]}>
+                  لا توجد رسائل مباشرة بعد
+                </Text>
+              </View>
+            ) : (
+              directMessages.map((msg) => (
+                <View
+                  key={msg.id}
+                  style={[
+                    styles.notifCard,
+                    {
+                      backgroundColor: msg.isRead ? colors.card : colors.surface,
+                      borderColor: msg.isRead ? colors.border : colors.gold,
+                      borderWidth: msg.isRead ? 1 : 1.5,
+                    },
+                  ]}
+                >
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                    <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                      {!msg.isRead && (
+                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.gold }} />
+                      )}
+                      <TouchableOpacity
+                        onPress={() => !msg.isRead && handleMarkMessageRead(msg.id)}
+                        disabled={msg.isRead || markingMsgId === msg.id}
+                      >
+                        {markingMsgId === msg.id ? (
+                          <ActivityIndicator size="small" color={colors.gold} />
+                        ) : !msg.isRead ? (
+                          <Text style={{ fontSize: 11, color: colors.gold, fontFamily: "Inter_500Medium" }}>
+                            تعيين مقروء
+                          </Text>
+                        ) : (
+                          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Inter_400Regular" }}>
+                            مقروء ✓
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ alignItems: "flex-end", gap: 2 }}>
+                      <Text style={[styles.userName, { color: colors.foreground }]}>{msg.userFullName}</Text>
+                      <Text style={[styles.userPhone, { color: colors.mutedForeground }]}>{msg.userPhone}</Text>
+                    </View>
+                  </View>
+                  <Text style={[{ color: colors.foreground, fontFamily: "Inter_400Regular", fontSize: 14, lineHeight: 22, textAlign: "right" }]}>
+                    {msg.message}
+                  </Text>
+                  <Text style={[styles.userPhone, { color: colors.mutedForeground, marginTop: 6, textAlign: "left" }]}>
+                    {new Date(msg.createdAt).toLocaleDateString("ar", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}
+                  </Text>
+                </View>
+              ))
+            )}
           </>
         )}
 

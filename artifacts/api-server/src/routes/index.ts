@@ -8,6 +8,7 @@ import referralsRouter from "./referrals";
 import notificationsRouter from "./notifications";
 import settingsRouter from "./settings";
 import adminRouter from "./admin";
+import messagesRouter from "./messages";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(referralsRouter);
 router.use(notificationsRouter);
 router.use(settingsRouter);
 router.use(adminRouter);
+router.use(messagesRouter);
 
 export default router;
