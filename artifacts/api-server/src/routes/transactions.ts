@@ -3,6 +3,7 @@ import { supabase } from "../lib/supabase";
 import { requireAuth } from "./profile";
 import {
   sendTelegramMessage,
+  sendTelegramPhoto,
   formatDepositAlert,
   formatWithdrawalAlert,
 } from "../lib/telegram";
@@ -23,6 +24,49 @@ async function getMinDeposit(): Promise<number> {
   return data?.min_deposit || 50;
 }
 
+// ── Upload deposit proof image ─────────────────────────────────────────────
+router.post("/upload/deposit-proof", async (req, res) => {
+  const userId = await requireAuth(req.headers.authorization);
+  if (!userId) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const { imageBase64, mimeType } = req.body as {
+    imageBase64?: string;
+    mimeType?: string;
+  };
+
+  if (!imageBase64) {
+    return res.status(400).json({ error: "Missing imageBase64" });
+  }
+
+  try {
+    const buffer = Buffer.from(imageBase64, "base64");
+    const ext = (mimeType || "image/jpeg").includes("png") ? "png" : "jpg";
+    const fileName = `deposit-${userId}-${Date.now()}.${ext}`;
+    const contentType = mimeType || "image/jpeg";
+
+    const { error: uploadError } = await supabase.storage
+      .from("deposit-proofs")
+      .upload(fileName, buffer, { contentType, upsert: false });
+
+    if (uploadError) {
+      req.log.error({ err: uploadError }, "Supabase Storage upload error");
+      return res.status(500).json({ error: uploadError.message || "Upload failed" });
+    }
+
+    const { data: urlData } = supabase.storage
+      .from("deposit-proofs")
+      .getPublicUrl(fileName);
+
+    return res.json({ url: urlData.publicUrl });
+  } catch (err) {
+    req.log.error({ err }, "Upload deposit proof error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// ── Get user transactions ──────────────────────────────────────────────────
 router.get("/transactions", async (req, res) => {
   const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
@@ -50,6 +94,7 @@ router.get("/transactions", async (req, res) => {
       status: t.status,
       currency: t.currency,
       txHash: t.tx_hash,
+      proofImageUrl: (t as Record<string, unknown>).proof_image_url as string | null,
       walletAddress: t.wallet_address,
       notes: t.notes,
       createdAt: t.created_at,
@@ -62,19 +107,21 @@ router.get("/transactions", async (req, res) => {
   }
 });
 
+// ── Create deposit ─────────────────────────────────────────────────────────
 router.post("/transactions/deposit", async (req, res) => {
   const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  const { amount, currency, txHash } = req.body as {
+  const { amount, currency, txHash, proofImageUrl } = req.body as {
     amount: number;
-    currency: string;
-    txHash: string;
+    currency?: string;
+    txHash?: string;
+    proofImageUrl?: string;
   };
 
-  if (!amount || !currency || !txHash) {
+  if (!amount) {
     return res.status(400).json({ error: "Missing required fields" });
   }
 
@@ -91,6 +138,8 @@ router.post("/transactions/deposit", async (req, res) => {
         .json({ error: `Minimum deposit is $${minDeposit}` });
     }
 
+    const depositCurrency = currency || "USDT";
+
     const { data: transaction, error } = await supabase
       .from("transactions")
       .insert({
@@ -98,9 +147,10 @@ router.post("/transactions/deposit", async (req, res) => {
         type: "deposit",
         amount,
         status: "pending",
-        currency,
-        tx_hash: txHash,
-      })
+        currency: depositCurrency,
+        tx_hash: txHash || null,
+        proof_image_url: proofImageUrl || null,
+      } as Record<string, unknown>)
       .select()
       .single();
 
@@ -115,18 +165,32 @@ router.post("/transactions/deposit", async (req, res) => {
       .eq("id", userId)
       .single();
 
+    const userName = profile?.full_name || "Unknown";
+    const alertCaption = `🔔 <b>إيداع يدوي جديد</b>\n\nالمستخدم: ${userName}\nالمبلغ: ${amount} ${depositCurrency}\nنوع الشبكة: TRC-20`;
+
     const adminSecrets = await getAdminSecrets();
     if (adminSecrets?.telegram_bot_token && adminSecrets?.admin_telegram_id) {
-      sendTelegramMessage(
-        adminSecrets.telegram_bot_token,
-        adminSecrets.admin_telegram_id,
-        formatDepositAlert(
-          profile?.full_name || "Unknown",
-          amount,
-          currency,
-          txHash,
-        ),
-      );
+      if (proofImageUrl) {
+        // Send photo with caption
+        sendTelegramPhoto(
+          adminSecrets.telegram_bot_token,
+          adminSecrets.admin_telegram_id,
+          proofImageUrl,
+          alertCaption,
+        );
+      } else {
+        // Fallback: text only
+        sendTelegramMessage(
+          adminSecrets.telegram_bot_token,
+          adminSecrets.admin_telegram_id,
+          formatDepositAlert(
+            userName,
+            amount,
+            depositCurrency,
+            txHash,
+          ),
+        );
+      }
     }
 
     return res.json({
@@ -135,8 +199,9 @@ router.post("/transactions/deposit", async (req, res) => {
       type: "deposit",
       amount,
       status: "pending",
-      currency,
-      txHash,
+      currency: depositCurrency,
+      txHash: txHash || null,
+      proofImageUrl: proofImageUrl || null,
       walletAddress: null,
       notes: null,
       createdAt: transaction.created_at,
@@ -147,6 +212,7 @@ router.post("/transactions/deposit", async (req, res) => {
   }
 });
 
+// ── Create withdrawal ──────────────────────────────────────────────────────
 router.post("/transactions/withdraw", async (req, res) => {
   const userId = await requireAuth(req.headers.authorization);
   if (!userId) {
@@ -223,6 +289,7 @@ router.post("/transactions/withdraw", async (req, res) => {
       status: "pending",
       currency,
       txHash: null,
+      proofImageUrl: null,
       walletAddress,
       notes: null,
       createdAt: transaction.created_at,
@@ -262,6 +329,7 @@ router.get("/admin/transactions", async (req, res) => {
         status: t.status,
         currency: t.currency,
         txHash: t.tx_hash,
+        proofImageUrl: (t as Record<string, unknown>).proof_image_url as string | null,
         walletAddress: t.wallet_address,
         notes: t.notes,
         metadata: t.metadata,

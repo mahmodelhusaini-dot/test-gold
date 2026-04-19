@@ -52,7 +52,10 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
   - `POST /api/transactions/withdraw` — Submit withdrawal request
   - `GET /api/referrals` — Get referral info and team
   - `GET /api/notifications` — Get notifications
-  - `GET /api/settings` — Get system settings (wallet addresses, etc.)
+  - `GET /api/settings` — Get system settings (wallet addresses, depositInstructionImage, etc.)
+  - `POST /api/upload/deposit-proof` — Upload deposit proof image (base64 → Supabase Storage)
+  - `GET /api/admin/settings-full` — Full admin settings including depositInstructionImage
+  - `PATCH /api/admin/settings` — Update settings including depositInstructionImage
 
 ## Key Commands
 

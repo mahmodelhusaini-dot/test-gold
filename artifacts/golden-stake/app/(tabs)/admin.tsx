@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Modal,
   RefreshControl,
   ScrollView,
@@ -33,6 +34,7 @@ type TxStatus = "pending" | "approved" | "rejected" | "cancelled";
 interface AdminTransaction {
   id: string; type: string; amount: number; status: TxStatus; currency: string;
   createdAt: string; userId?: string; txHash?: string | null; walletAddress?: string | null;
+  proofImageUrl?: string | null;
 }
 interface AdminUser {
   id: string; fullName: string; phone: string; balance: number;
@@ -51,6 +53,7 @@ interface AdminSettings {
   referralCommissionRate: number;
   supportWhatsapp: string; supportTelegram: string;
   telegramBotToken: string; adminTelegramId: string;
+  depositInstructionImage: string;
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -565,6 +568,13 @@ export default function AdminScreen() {
               onChangeText={(v) => setSettingsForm((p) => ({ ...p, adminTelegramId: v }))}
               colors={colors}
             />
+            <SettingsField
+              label="رابط صورة تعليمات الإيداع"
+              placeholder="https://..."
+              value={settingsForm.depositInstructionImage ?? ""}
+              onChangeText={(v) => setSettingsForm((p) => ({ ...p, depositInstructionImage: v }))}
+              colors={colors}
+            />
 
             <TouchableOpacity
               style={[styles.saveBtn, { backgroundColor: colors.gold }, savingSettings && { opacity: 0.6 }]}
@@ -772,7 +782,17 @@ function TxCard({
         </Text>
       </View>
       {tx.walletAddress ? <Text style={[styles.txMeta, { color: colors.mutedForeground }]}>المحفظة: {tx.walletAddress}</Text> : null}
-      {tx.txHash ? <Text style={[styles.txMeta, { color: colors.mutedForeground }]}>Hash: {tx.txHash.slice(0, 24)}...</Text> : null}
+      {tx.txHash && !tx.proofImageUrl ? <Text style={[styles.txMeta, { color: colors.mutedForeground }]}>Hash: {tx.txHash.slice(0, 24)}...</Text> : null}
+      {tx.proofImageUrl ? (
+        <View style={{ marginVertical: 8, gap: 4 }}>
+          <Text style={[styles.txMeta, { color: colors.mutedForeground }]}>صورة إثبات التحويل:</Text>
+          <Image
+            source={{ uri: tx.proofImageUrl }}
+            style={{ width: "100%", height: 160, borderRadius: 10, backgroundColor: "#1C1C1C" }}
+            resizeMode="cover"
+          />
+        </View>
+      ) : null}
       <View style={styles.actionRow}>
         <TouchableOpacity
           style={[styles.actionBtn, styles.approveBtn]}

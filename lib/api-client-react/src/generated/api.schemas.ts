@@ -120,6 +120,7 @@ export interface Transaction {
   status: TransactionStatus;
   currency?: string;
   txHash?: string;
+  proofImageUrl?: string | null;
   walletAddress?: string;
   notes?: string;
   createdAt: string;
@@ -127,8 +128,9 @@ export interface Transaction {
 
 export interface DepositRequest {
   amount: number;
-  currency: string;
-  txHash: string;
+  currency?: string;
+  txHash?: string;
+  proofImageUrl?: string;
 }
 
 export interface WithdrawalRequest {
@@ -173,6 +175,7 @@ export interface SystemSettings {
   privacyPolicy: string;
   supportWhatsapp?: string;
   supportTelegram?: string;
+  depositInstructionImage?: string;
 }
 
 export interface UpdateSystemSettingsRequest {
@@ -187,4 +190,5 @@ export interface UpdateSystemSettingsRequest {
   privacyPolicy?: string;
   supportWhatsapp?: string;
   supportTelegram?: string;
+  depositInstructionImage?: string;
 }

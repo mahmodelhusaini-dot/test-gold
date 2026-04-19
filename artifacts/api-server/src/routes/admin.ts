@@ -172,6 +172,7 @@ router.get("/admin/settings-full", async (req, res) => {
       supportTelegram: (settings as Record<string, unknown>)?.support_telegram || "",
       telegramBotToken: (secrets as Record<string, unknown>)?.telegram_bot_token || "",
       adminTelegramId: (secrets as Record<string, unknown>)?.admin_telegram_id || "",
+      depositInstructionImage: (settings as Record<string, unknown>)?.deposit_instruction_image || "",
     });
   } catch (err) {
     req.log.error({ err }, "Admin get settings error");
@@ -195,6 +196,7 @@ router.patch("/admin/settings", async (req, res) => {
     supportTelegram,
     telegramBotToken,
     adminTelegramId,
+    depositInstructionImage,
   } = req.body as Record<string, unknown>;
 
   try {
@@ -207,6 +209,7 @@ router.patch("/admin/settings", async (req, res) => {
     if (goldWallet !== undefined) corePayload.gold_wallet = goldWallet;
     if (supportWhatsapp !== undefined) corePayload.support_whatsapp = supportWhatsapp;
     if (supportTelegram !== undefined) corePayload.support_telegram = supportTelegram;
+    if (depositInstructionImage !== undefined) corePayload.deposit_instruction_image = depositInstructionImage;
 
     if (Object.keys(corePayload).length > 0) {
       const { data: existing } = await supabase.from("system_settings").select("id").limit(1).single();

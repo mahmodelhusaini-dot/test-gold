@@ -31,7 +31,7 @@ router.get("/settings", async (req, res) => {
   try {
     const { data, error } = await supabase
       .from("system_settings")
-      .select("usdt_wallet,btc_wallet,eth_wallet,gold_wallet,min_deposit,terms_and_conditions,privacy_policy,support_whatsapp,support_telegram")
+      .select("usdt_wallet,btc_wallet,eth_wallet,gold_wallet,min_deposit,terms_and_conditions,privacy_policy,support_whatsapp,support_telegram,deposit_instruction_image")
       .limit(1)
       .single();
 
@@ -52,6 +52,7 @@ router.get("/settings", async (req, res) => {
         data.support_whatsapp || DEFAULT_SETTINGS.supportWhatsapp,
       supportTelegram:
         data.support_telegram || DEFAULT_SETTINGS.supportTelegram,
+      depositInstructionImage: (data as Record<string, unknown>).deposit_instruction_image as string | undefined || "",
     });
   } catch (err) {
     req.log.error({ err }, "Get settings error");

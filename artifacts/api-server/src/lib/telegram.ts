@@ -31,6 +31,47 @@ export async function sendTelegramMessage(
   }
 }
 
+export async function sendTelegramPhoto(
+  botToken: string,
+  chatId: string,
+  photoUrl: string,
+  caption: string,
+): Promise<void> {
+  if (!botToken || !chatId) {
+    logger.warn("Telegram bot token or chat ID not configured, skipping photo alert");
+    return;
+  }
+
+  try {
+    const url = `https://api.telegram.org/bot${botToken}/sendPhoto`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        photo: photoUrl,
+        caption,
+        parse_mode: "HTML",
+      }),
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      logger.error({ status: response.status, text }, "Telegram sendPhoto error");
+      // Fallback to text message
+      await sendTelegramMessage(botToken, chatId, caption + "\n\n🖼 صورة الإثبات: " + photoUrl);
+    }
+  } catch (err) {
+    logger.error({ err }, "Failed to send Telegram photo");
+    // Fallback to text message
+    try {
+      await sendTelegramMessage(botToken, chatId, caption + "\n\n🖼 صورة الإثبات: " + photoUrl);
+    } catch (_) {
+      // ignore
+    }
+  }
+}
+
 export function formatRegistrationAlert(
   fullName: string,
   email: string,
@@ -43,9 +84,10 @@ export function formatDepositAlert(
   fullName: string,
   amount: number,
   currency: string,
-  txHash: string,
+  proofImageUrl?: string,
 ): string {
-  return `💰 <b>طلب إيداع جديد</b>\n\nالمستخدم: ${fullName}\nالمبلغ: ${amount} ${currency}\nHash: ${txHash}`;
+  const base = `🔔 <b>إيداع يدوي جديد</b>\n\nالمستخدم: ${fullName}\nالمبلغ: ${amount} ${currency}\nنوع الشبكة: TRC-20`;
+  return proofImageUrl ? base : base;
 }
 
 export function formatWithdrawalAlert(
