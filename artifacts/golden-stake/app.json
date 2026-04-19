@@ -14,10 +14,14 @@
       "backgroundColor": "#121212"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSPhotoLibraryAddUsageDescription": "نحتاج إذنك لحفظ صورة QR في معرض الصور."
+      }
     },
     "android": {
-      "backgroundColor": "#121212"
+      "backgroundColor": "#121212",
+      "permissions": ["android.permission.READ_MEDIA_IMAGES", "android.permission.WRITE_EXTERNAL_STORAGE"]
     },
     "web": {
       "favicon": "./assets/images/icon.png",
@@ -32,7 +36,8 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-media-library"
     ],
     "experiments": {
       "typedRoutes": true,

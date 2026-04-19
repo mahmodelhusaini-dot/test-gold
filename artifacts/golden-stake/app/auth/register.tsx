@@ -30,7 +30,9 @@ export default function RegisterScreen() {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [referralCode, setReferralCode] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -44,6 +46,8 @@ export default function RegisterScreen() {
     if (!phone.trim()) newErrors.phone = "رقم الهاتف مطلوب";
     if (!password) newErrors.password = "كلمة المرور مطلوبة";
     else if (password.length < 6) newErrors.password = "كلمة المرور يجب أن تكون 6 أحرف على الأقل";
+    if (!confirmPassword) newErrors.confirmPassword = "تأكيد كلمة المرور مطلوب";
+    else if (confirmPassword !== password) newErrors.confirmPassword = "كلمتا المرور غير متطابقتين";
     if (!agreedToTerms) newErrors.terms = "يجب الموافقة على الشروط والأحكام";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -158,11 +162,30 @@ export default function RegisterScreen() {
                 <Feather name="lock" size={18} color={colors.mutedForeground} />
               }
               rightIcon={
-                <TouchableOpacity
-                  onPress={() => setShowPassword(!showPassword)}
-                >
+                <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
                   <Feather
                     name={showPassword ? "eye-off" : "eye"}
+                    size={18}
+                    color={colors.mutedForeground}
+                  />
+                </TouchableOpacity>
+              }
+            />
+
+            <GoldInput
+              label="تأكيد كلمة المرور"
+              placeholder="••••••••"
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              secureTextEntry={!showConfirmPassword}
+              error={errors.confirmPassword}
+              leftIcon={
+                <Feather name="lock" size={18} color={colors.mutedForeground} />
+              }
+              rightIcon={
+                <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
+                  <Feather
+                    name={showConfirmPassword ? "eye-off" : "eye"}
                     size={18}
                     color={colors.mutedForeground}
                   />

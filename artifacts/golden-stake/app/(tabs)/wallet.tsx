@@ -19,6 +19,8 @@ import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
+import * as MediaLibrary from "expo-media-library";
+import * as FileSystem from "expo-file-system";
 
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/contexts/AuthContext";
@@ -122,6 +124,35 @@ export default function WalletScreen() {
         base64: asset.base64,
         mimeType: asset.mimeType || "image/jpeg",
       });
+    }
+  }
+
+  // ── Save QR image to device (full quality from original Supabase URL) ──────
+  async function handleSaveQR(imageUrl: string) {
+    if (Platform.OS === "web") {
+      // Web: trigger browser download via hidden anchor
+      const a = document.createElement("a");
+      a.href = imageUrl;
+      a.download = "qr-deposit.jpg";
+      a.target = "_blank";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      return;
+    }
+    // Native: request permission → download to temp file → save to media library
+    const { status } = await MediaLibrary.requestPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert("إذن مطلوب", "يجب السماح بالوصول إلى معرض الصور لحفظ الصورة");
+      return;
+    }
+    try {
+      const fileUri = `${FileSystem.cacheDirectory}qr-deposit.jpg`;
+      const { uri } = await FileSystem.downloadAsync(imageUrl, fileUri);
+      await MediaLibrary.saveToLibraryAsync(uri);
+      Alert.alert("تم الحفظ ✓", "تم حفظ صورة QR في معرض الصور");
+    } catch {
+      Alert.alert("خطأ", "فشل حفظ الصورة");
     }
   }
 
@@ -583,11 +614,20 @@ export default function WalletScreen() {
             >
               {/* Instruction Image */}
               {settings?.depositInstructionImage ? (
-                <Image
-                  source={{ uri: settings.depositInstructionImage }}
-                  style={styles.instructionImage}
-                  resizeMode="contain"
-                />
+                <View>
+                  <Image
+                    source={{ uri: settings.depositInstructionImage }}
+                    style={styles.instructionImage}
+                    resizeMode="contain"
+                  />
+                  <TouchableOpacity
+                    style={styles.saveQrBtn}
+                    onPress={() => handleSaveQR(settings.depositInstructionImage!)}
+                  >
+                    <Feather name="download" size={14} color="#D4AF37" />
+                    <Text style={styles.saveQrText}>حفظ صورة QR</Text>
+                  </TouchableOpacity>
+                </View>
               ) : (
                 <View style={[styles.instructionPlaceholder, { backgroundColor: "#1C1C1C", borderColor: "#2A2A2A" }]}>
                   <Feather name="image" size={32} color="#444" />
@@ -852,6 +892,8 @@ const styles = StyleSheet.create({
 
   instructionImage: { width: "100%", height: 200, borderRadius: 14 },
   instructionPlaceholder: { width: "100%", height: 160, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", alignItems: "center", justifyContent: "center", gap: 8 },
+  saveQrBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 8, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: "#D4AF3740", backgroundColor: "#D4AF3710" },
+  saveQrText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#D4AF37" },
 
   pickerSection: { gap: 8 },
   pickerLabel: { fontSize: 13, fontFamily: "Inter_500Medium", textAlign: "right" },
