@@ -111,8 +111,9 @@ export default function WalletScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: false,
-      quality: 0.8,
+      quality: 0.5,
       base64: true,
+      exif: false,
     });
     if (!result.canceled && result.assets.length > 0) {
       const asset = result.assets[0];
